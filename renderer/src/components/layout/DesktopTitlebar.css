@@ -1,0 +1,102 @@
+.desktop-titlebar {
+  /* -webkit-app-region робить смугу drag-зоною вікна Electron */
+  -webkit-app-region: drag;
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 14px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+  font-family: var(--font-body);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* Місце під нативні кнопки вікна (Windows overlay) */
+.desktop-titlebar--win32 {
+  padding-right: 150px;
+}
+
+.desktop-titlebar__left,
+.desktop-titlebar__right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.desktop-titlebar__mark {
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.desktop-titlebar__name {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--text-primary);
+}
+
+.desktop-titlebar__badge {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+  border: 1px solid var(--accent-dim);
+  padding: 1px 6px;
+}
+
+.desktop-titlebar__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.desktop-titlebar__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 8px rgba(76, 175, 125, 0.6);
+}
+
+.desktop-titlebar__version {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-titlebar__action {
+  -webkit-app-region: no-drag;
+  background: transparent;
+  border: 1px solid var(--border-bright);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 3px 10px;
+  transition: color var(--transition), border-color var(--transition), background var(--transition);
+}
+
+.desktop-titlebar__action:hover {
+  color: var(--black);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Desktop: сторінки не мають виходити за межі вікна з titlebar */
+html.is-desktop body {
+  min-height: 100vh;
+}
+
+html.is-desktop .auth-page {
+  min-height: calc(100vh - 36px);
+}
