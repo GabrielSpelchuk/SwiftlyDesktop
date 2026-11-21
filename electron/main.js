@@ -108,6 +108,23 @@ function loadConfig() {
   config.window ||= { width: 1360, height: 860 };
   config.port ||= DEFAULT_PORT;
 
+  // SMTP налаштування (опціонально)
+  config.smtp ||= {
+    enabled: false,
+    host: '',
+    port: 587,
+    secure: false,
+    user: '',
+    password: '',
+    from: 'no-reply@swiftly.local',
+  };
+
+  // Resend API ключ (альтернатива SMTP)
+  config.resendApiKey ||= '';
+
+  // Чи активувати акаунти автоматично (true = без email, false = відправляти листи)
+  config.autoActivate !== undefined ? config.autoActivate : (config.autoActivate = true);
+
   saveConfig(config);
 
   return config;
@@ -167,19 +184,36 @@ function configureEnvironment(port, config) {
   env.JWT_EXPIRES_IN = '1d';
   env.JWT_REFRESH_EXPIRES_IN = '90d';
   env.COOKIE_SECURE = 'false';
-  env.AUTO_ACTIVATE = 'true';
+  env.AUTO_ACTIVATE = config.autoActivate ? 'true' : 'false';
   env.SWAGGER_ENABLED = 'false';
   env.CORS_ORIGIN = '';
   env.STATIC_DIR = path.join(app.getAppPath(), 'renderer', 'dist');
 
-  // Пошта в десктопі не використовується: акаунти активуються одразу,
-  // а пароль змінюється у профілі.
-  env.RESEND_API_KEY = '';
-  env.MAIL_HOST = '';
-  env.MAIL_PORT = '';
-  env.MAIL_USER = '';
-  env.MAIL_PASSWORD = '';
-  env.MAIL_FROM = 'no-reply@swiftly.local';
+  // Email налаштування
+  // Пріоритет: Resend API Key > SMTP > відключено
+  if (config.resendApiKey) {
+    env.RESEND_API_KEY = config.resendApiKey;
+    env.MAIL_HOST = '';
+    env.MAIL_PORT = '';
+    env.MAIL_USER = '';
+    env.MAIL_PASSWORD = '';
+    env.MAIL_FROM = config.smtp?.from || 'no-reply@swiftly.local';
+  } else if (config.smtp?.enabled && config.smtp?.host) {
+    env.RESEND_API_KEY = '';
+    env.MAIL_HOST = config.smtp.host;
+    env.MAIL_PORT = String(config.smtp.port || 587);
+    env.MAIL_USER = config.smtp.user || '';
+    env.MAIL_PASSWORD = config.smtp.password || '';
+    env.MAIL_FROM = config.smtp.from || 'no-reply@swiftly.local';
+  } else {
+    // Email відключено — активаційні листи підуть у лог консолі
+    env.RESEND_API_KEY = '';
+    env.MAIL_HOST = '';
+    env.MAIL_PORT = '';
+    env.MAIL_USER = '';
+    env.MAIL_PASSWORD = '';
+    env.MAIL_FROM = 'no-reply@swiftly.local';
+  }
 }
 
 async function startEmbeddedServer(port) {
