@@ -10,6 +10,8 @@ import { CartItem } from './entities/cart-item.entity';
 import { Product } from '../products/entities/product.entity';
 import { AddCartItemDto } from './dto/cart-item.dto';
 import { UpdateCartItemDto } from './dto/update-cart-item.dto';
+import { StoresService } from '../stores/stores.service';
+import { resolveRetailPriceFor } from '../utils/pricing';
 
 @Injectable()
 export class CartsService {
@@ -20,6 +22,7 @@ export class CartsService {
     private readonly cartItemsRepository: Repository<CartItem>,
     @InjectRepository(Product)
     private readonly productsRepository: Repository<Product>,
+    private readonly storesService: StoresService,
   ) {}
 
   async getOrCreateCart(userId: string): Promise<Cart> {
@@ -37,6 +40,34 @@ export class CartsService {
     if (!cart.items) {
       cart.items = [];
     }
+
+    // Роздрібна ціна не зберігається в базі — додаємо її за націнкою
+    // магазину, у якому обслуговується цей користувач.
+    const { markupPercent, markupRules, canSeeWholesale } =
+      await this.storesService.contextForUserId(userId);
+
+    cart.items = cart.items.map((item) => {
+      if (!item.product) {
+        return item;
+      }
+
+      const product = {
+        ...item.product,
+        retailPrice: resolveRetailPriceFor(
+          item.product.wholesalePrice,
+          markupPercent,
+          markupRules,
+        ),
+      };
+
+      // Покупець не повинен бачити оптову ціну й постачальника.
+      if (!canSeeWholesale) {
+        delete (product as { wholesalePrice?: number }).wholesalePrice;
+        delete (product as { supplier?: unknown }).supplier;
+      }
+
+      return { ...item, product };
+    });
 
     return cart;
   }

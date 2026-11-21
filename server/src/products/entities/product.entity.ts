@@ -30,8 +30,9 @@ export class Product {
   @Column({ name: 'wholesale_price', type: 'decimal', precision: 10, scale: 2 })
   wholesalePrice!: number;
 
-  @Column({ name: 'retail_price', type: 'decimal', precision: 10, scale: 2 })
-  retailPrice!: number;
+  /** Артикул постачальника — для імпорту прайсів (CSV). */
+  @Column({ type: 'varchar', nullable: true })
+  sku!: string | null;
 
   @Column({ default: 0 })
   stock!: number;

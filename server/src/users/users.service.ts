@@ -12,12 +12,14 @@ import { User } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { Roles } from '../utils/roles';
+import { StoresService } from '../stores/stores.service';
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
+    private readonly storesService: StoresService,
   ) {}
 
   async findByEmail(email: string): Promise<User | null> {
@@ -76,6 +78,7 @@ export class UsersService {
       shopUrl,
       salesChannel,
       experience,
+      storeSlug,
     } = createUserDto;
 
     const existUser = await this.findByEmail(email);
@@ -108,7 +111,22 @@ export class UsersService {
       experience: isDropshipper ? experience?.trim() : null,
     });
 
-    return this.usersRepository.save(user);
+    const saved = await this.usersRepository.save(user);
+
+    // Покупець завжди обслуговується конкретним магазином дропшипера:
+    // або тим, чий код він ввів, або магазином за замовчуванням.
+    if (saved.role === Roles.customer) {
+      const store =
+        (storeSlug ? await this.storesService.findBySlug(storeSlug.trim()) : null) ??
+        (await this.storesService.getDefault());
+
+      if (store) {
+        saved.storeId = store.id;
+        return this.usersRepository.save(saved);
+      }
+    }
+
+    return saved;
   }
 
   async updateProfile(

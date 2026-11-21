@@ -9,16 +9,31 @@ import { IsNull, Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity';
 import { Roles } from '../utils/roles';
 import { DROPSHIPPER_REVIEW_STATUS } from './dto/review-dropshipper.dto';
+import { StoresService } from '../stores/stores.service';
 
 @Injectable()
 export class AdminService {
   constructor(
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
+    private readonly storesService: StoresService,
   ) {}
 
-  findAll(): Promise<User[]> {
-    return this.usersRepository.find({ order: { createdAt: 'DESC' } });
+  async findAll() {
+    const [users, stores] = await Promise.all([
+      this.usersRepository.find({ order: { createdAt: 'DESC' } }),
+      this.storesService.list(),
+    ]);
+
+    const byOwner = new Map(stores.map((store) => [store.ownerId, store]));
+    const byId = new Map(stores.map((store) => [store.id, store]));
+
+    return users.map((user) => ({
+      ...user,
+      store:
+        byOwner.get(user.id) ??
+        (user.storeId ? (byId.get(user.storeId) ?? null) : null),
+    }));
   }
 
   async getById(id: string): Promise<User> {
@@ -96,11 +111,19 @@ export class AdminService {
       user.experience = null;
       user.isApproved = true;
       user.isBlocked = false;
+      // Відхилений дропшипер стає покупцем — прив'язуємо до магазину.
+      user.storeId = await this.storesService.getDefaultId();
     } else {
       throw new BadRequestException('Incorrect review status');
     }
 
     await this.usersRepository.save(user);
+
+    // Схвалений дропшипер отримує власний магазин — без нього він
+    // не може ні продавати, ні показувати роздрібні ціни.
+    if (status === DROPSHIPPER_REVIEW_STATUS.approve) {
+      await this.storesService.getOrCreateForOwner(user);
+    }
 
     return {
       message:

@@ -13,6 +13,7 @@ import * as path from 'node:path';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { seedIfEmpty } from './seed';
+import { StoresService } from './stores/stores.service';
 
 export interface StartServerOptions {
   port?: number;
@@ -141,6 +142,16 @@ export async function startServer(
   } catch (error) {
     logger.error(
       `Seed failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+
+  // Старі бази (до появи магазинів) самовідновлюються: дропшиперу
+  // створюється магазин, покупцям — прив'язка до нього.
+  try {
+    await app.get(StoresService).ensureSetup();
+  } catch (error) {
+    logger.error(
+      `Store setup failed: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
 

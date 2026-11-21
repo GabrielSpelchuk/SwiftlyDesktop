@@ -7,7 +7,7 @@ import { toast } from 'react-toastify';
 import './ProductCard.css';
 
 export function ProductCard({ product }) {
-  const { isSupplier, isAdmin, isApprovedDropshipper } = useAuth();
+  const { isSupplier, isAdmin, isApprovedDropshipper, isPendingDropshipper } = useAuth();
   const { addItem } = useCart();
 
   const hasWholesale = product.wholesalePrice !== undefined && product.wholesalePrice !== null;
@@ -17,7 +17,7 @@ export function ProductCard({ product }) {
   // refreshThunk ще не встиг відновити сесію, тому бекенд віддавав
   // товари без wholesalePrice, а картка вже показувала "Гурт NaN грн".
   const showWholesale = (isApprovedDropshipper || isSupplier || isAdmin) && hasWholesale;
-  const canAddToCart  = !isSupplier && !isAdmin;
+  const canAddToCart  = !isSupplier && !isAdmin && !isPendingDropshipper;
 
   const margin = showWholesale
     ? Math.round(((product.retailPrice - product.wholesalePrice) / product.wholesalePrice) * 100)

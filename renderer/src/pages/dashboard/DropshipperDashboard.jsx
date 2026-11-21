@@ -20,9 +20,30 @@ export function DropshipperDashboard() {
       setLoading(false);
       return;
     }
-    Promise.all([analyticsApi.getStats(), orderApi.getMyOrders()])
-      .then(([s, o]) => { setStats(s.data); setOrders(o.data); })
-      .finally(() => setLoading(false));
+
+    let cancelled = false;
+
+    const load = () =>
+      Promise.all([analyticsApi.getStats(), orderApi.getMyOrders()])
+        .then(([s, o]) => {
+          if (cancelled) return;
+          setStats(s.data);
+          setOrders(o.data);
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+
+    load();
+
+    // Замовлення з локальної вітрини надходять, поки панель відкрита,
+    // тому освіжаємо список без ручного перезавантаження.
+    const timer = setInterval(load, 15000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [isPendingDropshipper]);
 
   if (loading) return <Spinner />;

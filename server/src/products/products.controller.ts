@@ -13,8 +13,10 @@ import {
   Query,
 } from '@nestjs/common';
 import { ProductsService } from './products.service';
+import { PriceImportService } from './price-import.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { ImportPricesDto } from './dto/import-prices.dto';
 import { GetProductQueryDto } from './dto/get-product-query.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
@@ -22,64 +24,93 @@ import { Roles } from '../common/decorators/roles.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { Roles as Role } from '../utils/roles';
 
-function canSeeWholesale(user?: AuthUser): boolean {
-  return (
-    user?.role === Role.dropshipper ||
-    user?.role === Role.supplier ||
-    user?.role === Role.admin
-  );
-}
-
 @Controller('products')
 export class ProductsController {
-  constructor(private readonly productsService: ProductsService) {}
+  constructor(
+    private readonly productsService: ProductsService,
+    private readonly priceImportService: PriceImportService,
+  ) {}
 
+  /**
+   * Публічний каталог — це вітрина магазину (за замовчуванням або того,
+   * у якому обслуговується покупець). Оптові ціни й постачальник
+   * показуються лише дропшиперу, постачальнику та адміну.
+   */
   @Public()
   @Get()
-  findAll(@Query() query: GetProductQueryDto, @CurrentUser() user?: AuthUser) {
-    return this.productsService.findAll(query, canSeeWholesale(user));
+  async findAll(
+    @Query() query: GetProductQueryDto,
+    @CurrentUser() user?: AuthUser,
+  ) {
+    const viewer = await this.productsService.viewerFor(user);
+    return this.productsService.findAll(query, viewer);
   }
 
   @Roles(Role.supplier, Role.admin)
   @Get('my/list')
-  findMine(@CurrentUser() user: AuthUser) {
-    return this.productsService.findBySupplier(user.id, true);
+  async findMine(@CurrentUser() user: AuthUser) {
+    const viewer = await this.productsService.viewerFor(user);
+    return this.productsService.findBySupplier(user.id, viewer);
+  }
+
+  @Roles(Role.supplier)
+  @Post('import/preview')
+  @HttpCode(HttpStatus.OK)
+  previewPrices(
+    @Body() dto: ImportPricesDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.priceImportService.preview(user.id, dto.csv);
+  }
+
+  @Roles(Role.supplier)
+  @Post('import/apply')
+  @HttpCode(HttpStatus.OK)
+  applyPrices(@Body() dto: ImportPricesDto, @CurrentUser() user: AuthUser) {
+    return this.priceImportService.apply(user.id, dto.csv);
   }
 
   @Public()
   @Get(':id')
-  findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user?: AuthUser) {
-    return this.productsService.findById(id, canSeeWholesale(user));
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user?: AuthUser,
+  ) {
+    const viewer = await this.productsService.viewerFor(user);
+    return this.productsService.findById(id, viewer);
   }
 
   @Roles(Role.supplier)
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  create(
+  async create(
     @Body() createProductDto: CreateProductDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.productsService.create(createProductDto, user.id, true);
+    const viewer = await this.productsService.viewerFor(user);
+    return this.productsService.create(createProductDto, user.id, viewer);
   }
 
   @Roles(Role.supplier)
   @Put(':id')
-  update(
+  async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() updateProductDto: UpdateProductDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.productsService.update(id, user.id, updateProductDto, true);
+    const viewer = await this.productsService.viewerFor(user);
+    return this.productsService.update(id, user.id, updateProductDto, viewer);
   }
 
   @Roles(Role.supplier)
   @Patch(':id')
-  updatePartial(
+  async updatePartial(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() updateProductDto: UpdateProductDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.productsService.update(id, user.id, updateProductDto, true);
+    const viewer = await this.productsService.viewerFor(user);
+    return this.productsService.update(id, user.id, updateProductDto, viewer);
   }
 
   @Roles(Role.supplier)

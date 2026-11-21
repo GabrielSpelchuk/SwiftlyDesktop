@@ -1,0 +1,241 @@
+.np-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.np-picker__modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+}
+
+.np-picker__modes button {
+  padding: 8px 10px;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.np-picker__modes button.active {
+  background: var(--accent);
+  color: var(--black);
+}
+
+.np-picker__city {
+  position: relative;
+}
+
+.np-picker__input-wrap {
+  position: relative;
+}
+
+.np-picker__input-wrap .field__input {
+  padding-right: 52px;
+}
+
+.np-picker__clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: var(--surface-3);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.np-picker__clear:hover {
+  color: var(--danger);
+}
+
+.np-picker__spinner {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  margin-top: -6px;
+  border: 2px solid var(--border-bright);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: np-spin 0.7s linear infinite;
+}
+
+@keyframes np-spin {
+  to { transform: rotate(360deg); }
+}
+
+.np-picker__dropdown {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  top: calc(100% + 2px);
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--surface-2);
+  border: 1px solid var(--border-bright);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+}
+
+.np-picker__option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 9px 11px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.np-picker__option:last-child {
+  border-bottom: none;
+}
+
+.np-picker__option:hover,
+.np-picker__option.selected {
+  background: var(--surface-3);
+}
+
+.np-picker__option.selected {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.np-picker__option-title {
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.np-picker__option-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+.np-picker__warehouses {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.np-picker__tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.np-picker__tabs button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 4px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.np-picker__tabs button.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-glow);
+}
+
+.np-picker__count {
+  min-width: 15px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font-size: 9.5px;
+  line-height: 15px;
+}
+
+.np-picker__search {
+  padding: 8px 10px !important;
+  font-size: 12px !important;
+}
+
+.np-picker__list {
+  max-height: 230px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+}
+
+.np-picker__list .np-picker__option {
+  border-bottom: 1px solid var(--border);
+}
+
+.np-picker__badge {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.np-picker__badge--branch {
+  background: rgba(91, 156, 246, 0.14);
+  color: #7fb4ff;
+}
+
+.np-picker__badge--postomat {
+  background: rgba(245, 166, 35, 0.14);
+  color: var(--accent);
+}
+
+.np-picker__loading,
+.np-picker__message,
+.np-picker__note,
+.np-picker__hint {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.np-picker__message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.np-picker__note {
+  padding: 6px 8px;
+  border-left: 2px solid var(--warning, #d8a23a);
+  background: rgba(216, 162, 58, 0.08);
+}
+
+.np-picker__hint {
+  margin: 0;
+}
+
+.np-picker__link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 11px;
+  text-decoration: underline;
+  cursor: pointer;
+}

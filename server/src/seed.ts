@@ -1,19 +1,24 @@
 import { Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
+import { randomBytes } from 'node:crypto';
 import { User } from './users/entities/user.entity';
 import { Category } from './categories/entities/category.entity';
 import { Product } from './products/entities/product.entity';
 import { Order } from './orders/entities/order.entity';
+import { Store } from './stores/entities/store.entity';
 import { Roles } from './utils/roles';
 import { ORDER_SOURCE } from './utils/orderSource';
 import { ORDER_STATUS } from './utils/orderStatus';
+import { resolveRetailPrice } from './utils/pricing';
 
 const logger = new Logger('Seed');
 
+const DEMO_MARKUP_PERCENT = 40;
+
 /**
  * Перший запуск десктопного застосунку: створює демо-акаунти,
- * каталог і кілька замовлень, щоб панелі не були порожні.
+ * магазин дропшипера, каталог і кілька замовлень, щоб панелі не були порожні.
  * Повторний запуск нічого не змінює (перевірка за кількістю користувачів).
  */
 export async function seedIfEmpty(dataSource: DataSource): Promise<boolean> {
@@ -26,6 +31,7 @@ export async function seedIfEmpty(dataSource: DataSource): Promise<boolean> {
   const categories = dataSource.getRepository(Category);
   const products = dataSource.getRepository(Product);
   const orders = dataSource.getRepository(Order);
+  const stores = dataSource.getRepository(Store);
 
   const password = await bcrypt.hash('password123', 10);
 
@@ -35,15 +41,23 @@ export async function seedIfEmpty(dataSource: DataSource): Promise<boolean> {
     role: Roles;
     balance?: number;
   }> = [
-    { email: 'admin@swiftly.com', name: 'Admin', role: Roles.admin },
-    { email: 'supplier@swiftly.com', name: 'Supplier', role: Roles.supplier },
+    { email: 'admin@swiftly.com', name: 'Адмін', role: Roles.admin },
+    {
+      email: 'supplier@swiftly.com',
+      name: 'Постачальник',
+      role: Roles.supplier,
+    },
     {
       email: 'dropshipper@swiftly.com',
-      name: 'Dropshipper',
+      name: 'Дропшипер',
       role: Roles.dropshipper,
       balance: 0,
     },
-    { email: 'customer@swiftly.com', name: 'Customer', role: Roles.customer },
+    {
+      email: 'customer@swiftly.com',
+      name: 'Покупець',
+      role: Roles.customer,
+    },
   ];
 
   const created = new Map<Roles, User>();
@@ -65,21 +79,40 @@ export async function seedIfEmpty(dataSource: DataSource): Promise<boolean> {
     created.set(account.role, user);
   }
 
-  const categoryRows: Array<[string, string]> = [
-    ['Electronics', 'Електроніка та гаджети'],
-    ['Clothing', 'Одяг і аксесуари'],
-    ['Home', 'Дім і побут'],
-    ['Beauty', 'Краса та догляд'],
+  // ── Магазин дропшипера: саме він є публічною вітриною ──────────
+  const dropshipper = created.get(Roles.dropshipper)!;
+  const customer = created.get(Roles.customer)!;
+
+  const store = await stores.save(
+    stores.create({
+      ownerId: dropshipper.id,
+      name: 'Демо-магазин Swiftly',
+      slug: 'swiftly-demo',
+      description: 'Демонстраційний магазин дропшипера',
+      markupPercent: DEMO_MARKUP_PERCENT,
+      publicToken: randomBytes(12).toString('hex'),
+      isActive: true,
+    }),
+  );
+
+  customer.storeId = store.id;
+  await users.save(customer);
+
+  const categoryRows: Array<[string, string, string]> = [
+    ['Електроніка', 'electronics', 'Електроніка та гаджети'],
+    ['Одяг', 'clothing', 'Одяг і аксесуари'],
+    ['Дім', 'home', 'Дім і побут'],
+    ['Краса', 'beauty', 'Краса та догляд'],
   ];
 
   const createdCategories: Category[] = [];
 
-  for (const [name, description] of categoryRows) {
+  for (const [name, slug, description] of categoryRows) {
     createdCategories.push(
       await categories.save(
         categories.create({
           name,
-          slug: name.toLowerCase(),
+          slug,
           description,
         }),
       ),
@@ -87,40 +120,40 @@ export async function seedIfEmpty(dataSource: DataSource): Promise<boolean> {
   }
 
   const supplier = created.get(Roles.supplier)!;
+  const categoryBySlug = new Map(
+    createdCategories.map((category) => [category.slug, category]),
+  );
 
-  const catalogue: Array<[string, number, number, number, string]> = [
-    ['Wireless Headphones', 45, 79, 25, 'Бездротові навушники з активним шумозаглушенням'],
-    ['Smart Watch', 90, 149, 15, 'Смарт-годинник із пульсометром і GPS'],
-    ['Running Shoes', 30, 59, 40, 'Легкі бігові кросівки для щоденних тренувань'],
-    ['Cotton T-Shirt', 8, 19, 80, 'Базова футболка зі 100% бавовни'],
-    ['Ceramic Mug', 5, 12, 60, 'Керамічна чашка 350 мл, ручна робота'],
-    ['Scented Candle', 7, 15, 35, 'Ароматична свічка з соєвого воску'],
+  const catalogue: Array<[string, string, number, number, string, string]> = [
+    ['WH-1001', 'Бездротові навушники', 45, 25, 'Бездротові навушники з активним шумозаглушенням', 'electronics'],
+    ['WH-1002', 'Смарт-годинник', 90, 15, 'Смарт-годинник із пульсометром і GPS', 'electronics'],
+    ['WH-1003', 'Бігові кросівки', 30, 40, 'Легкі бігові кросівки для щоденних тренувань', 'clothing'],
+    ['WH-1004', 'Бавовняна футболка', 8, 80, 'Базова футболка зі 100% бавовни', 'clothing'],
+    ['WH-1005', 'Керамічна чашка', 5, 60, 'Керамічна чашка 350 мл, ручна робота', 'home'],
+    ['WH-1006', 'Ароматична свічка', 7, 35, 'Ароматична свічка з соєвого воску', 'beauty'],
   ];
 
   const createdProducts: Product[] = [];
 
-  for (const [index, item] of catalogue.entries()) {
-    const [name, wholesale, retail, stock, description] = item;
+  for (const item of catalogue) {
+    const [sku, name, wholesale, stock, description, categorySlug] = item;
 
     createdProducts.push(
       await products.save(
         products.create({
+          sku,
           name,
           description,
           wholesalePrice: wholesale,
-          retailPrice: retail,
           stock,
           images: [],
           isActive: true,
           supplierId: supplier.id,
-          categoryId: createdCategories[index % createdCategories.length].id,
+          categoryId: (categoryBySlug.get(categorySlug) ?? createdCategories[0]).id,
         }),
       ),
     );
   }
-
-  const customer = created.get(Roles.customer)!;
-  const dropshipper = created.get(Roles.dropshipper)!;
 
   const makeOrder = async (options: {
     placedBy: User;
@@ -133,6 +166,8 @@ export async function seedIfEmpty(dataSource: DataSource): Promise<boolean> {
     trackingNumber?: string | null;
     notes?: string | null;
   }) => {
+    const isWholesalePurchase = options.source === ORDER_SOURCE.B2B;
+
     const totalWholesale = Number(
       options.items
         .reduce(
@@ -141,14 +176,23 @@ export async function seedIfEmpty(dataSource: DataSource): Promise<boolean> {
         )
         .toFixed(2),
     );
+
     const totalRetail = Number(
       options.items
-        .reduce(
-          (sum, item) => sum + Number(item.product.retailPrice) * item.quantity,
-          0,
-        )
+        .reduce((sum, item) => {
+          const wholesale = Number(item.product.wholesalePrice);
+          const price = isWholesalePurchase
+            ? wholesale
+            : resolveRetailPrice(wholesale, DEMO_MARKUP_PERCENT);
+
+          return sum + price * item.quantity;
+        }, 0)
         .toFixed(2),
     );
+
+    const profit = isWholesalePurchase
+      ? 0
+      : Number((totalRetail - totalWholesale).toFixed(2));
 
     const order = orders.create({
       status: options.status,
@@ -160,13 +204,20 @@ export async function seedIfEmpty(dataSource: DataSource): Promise<boolean> {
       notes: options.notes ?? null,
       totalWholesale,
       totalRetail,
-      profit: Number((totalRetail - totalWholesale).toFixed(2)),
+      profit,
       placedById: options.placedBy.id,
       supplierId: supplier.id,
+      storeId: store.id,
+      dropshipperId: dropshipper.id,
       items: options.items.map((item) => ({
         productId: item.product.id,
         quantity: item.quantity,
-        priceAtOrder: Number(item.product.retailPrice),
+        priceAtOrder: isWholesalePurchase
+          ? Number(item.product.wholesalePrice)
+          : resolveRetailPrice(
+              item.product.wholesalePrice,
+              DEMO_MARKUP_PERCENT,
+            ),
         wholesalePriceAtOrder: Number(item.product.wholesalePrice),
       })),
     });
@@ -174,7 +225,7 @@ export async function seedIfEmpty(dataSource: DataSource): Promise<boolean> {
     return orders.save(order);
   };
 
-  await makeOrder({
+  const firstOrder = await makeOrder({
     placedBy: customer,
     source: ORDER_SOURCE.B2C,
     status: ORDER_STATUS.DELIVERED,
@@ -182,41 +233,46 @@ export async function seedIfEmpty(dataSource: DataSource): Promise<boolean> {
       { product: createdProducts[0], quantity: 1 },
       { product: createdProducts[4], quantity: 2 },
     ],
-    customerName: 'Customer',
+    customerName: 'Покупець Демо',
     customerPhone: '+380 50 111 22 33',
     customerAddress: 'Київ, вул. Хрещатик 1',
     trackingNumber: 'SW-100001',
   });
 
-  await makeOrder({
+  const secondOrder = await makeOrder({
     placedBy: customer,
     source: ORDER_SOURCE.B2C,
     status: ORDER_STATUS.PROCESSING,
     items: [{ product: createdProducts[2], quantity: 1 }],
-    customerName: 'Customer',
+    customerName: 'Покупець Демо',
     customerPhone: '+380 50 111 22 33',
     customerAddress: 'Київ, вул. Хрещатик 1',
     notes: 'Зателефонувати за годину до доставки',
   });
 
-  const b2bOrder = await makeOrder({
+  // Дропшипер докуповує товар у постачальника за оптовою ціною (B2B).
+  await makeOrder({
     placedBy: dropshipper,
     source: ORDER_SOURCE.B2B,
     status: ORDER_STATUS.SHIPPED,
     items: [{ product: createdProducts[1], quantity: 2 }],
     customerName: 'Олена Ковальчук',
     customerPhone: '+380 67 444 55 66',
-    customerAddress: 'Львів, вул. Соборна 12',
+    customerAddress: 'Львів, вулиця Соборна 12',
     trackingNumber: 'SW-100002',
   });
 
-  // Дропшиперський баланс = прибуток з B2B-замовлення.
+  // Баланс дропшипера = прибуток з роздрібних продажів його магазину.
   dropshipper.balance = Number(
-    (Number(dropshipper.balance ?? 0) + Number(b2bOrder.profit)).toFixed(2),
+    (Number(dropshipper.balance ?? 0) +
+      Number(firstOrder.profit) +
+      Number(secondOrder.profit)).toFixed(2),
   );
   await users.save(dropshipper);
 
-  logger.log(`Demo data created: ${createdProducts.length} products`);
+  logger.log(
+    `Demo data created: ${createdProducts.length} products, store "${store.slug}"`,
+  );
 
   return true;
 }

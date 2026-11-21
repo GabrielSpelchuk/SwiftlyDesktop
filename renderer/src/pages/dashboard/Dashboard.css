@@ -42,9 +42,8 @@
   grid-template-columns:
     56px            /* фото    */
     minmax(0, 2fr)  /* назва   */
+    110px           /* sku     */
     minmax(0, 1fr)  /* гурт    */
-    minmax(0, 1fr)  /* роздріб */
-    minmax(0, 0.8fr)/* маржа   */
     92px            /* залишок */
     116px           /* статус  */
     196px;          /* дії     */

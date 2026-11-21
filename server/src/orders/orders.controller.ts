@@ -29,12 +29,7 @@ export class OrdersController {
     @Body() createOrderDto: CreateOrderDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.ordersService.create(
-      createOrderDto,
-      user.id,
-      createOrderDto.supplierId,
-      user.role as Role,
-    );
+    return this.ordersService.create(createOrderDto, user);
   }
 
   @Get()

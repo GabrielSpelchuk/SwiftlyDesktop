@@ -32,6 +32,8 @@ import { SupplierDashboard }    from './pages/dashboard/SupplierDashboard';
 import { DropshipperDashboard } from './pages/dashboard/DropshipperDashboard';
 import { AdminDashboard }       from './pages/dashboard/AdminDashboard';
 import { ProductFormPage }      from './pages/dashboard/ProductFormPage';
+import { ImportPricesPage }     from './pages/dashboard/ImportPricesPage';
+import { StoreSettingsPage }    from './pages/dashboard/StoreSettingsPage';
 
 function AppRoutes() {
   const dispatch = useDispatch();
@@ -75,8 +77,12 @@ function AppRoutes() {
             element={<PrivateRoute roles={['supplier','admin']}><ProductFormPage /></PrivateRoute>} />
           <Route path="/dashboard/supplier/products/:id/edit"
             element={<PrivateRoute roles={['supplier','admin']}><ProductFormPage /></PrivateRoute>} />
+          <Route path="/dashboard/supplier/import"
+            element={<PrivateRoute roles={['supplier']}><ImportPricesPage /></PrivateRoute>} />
           <Route path="/dashboard/dropshipper"
             element={<PrivateRoute roles={['dropshipper']}><DropshipperDashboard /></PrivateRoute>} />
+          <Route path="/dashboard/dropshipper/store"
+            element={<PrivateRoute roles={['dropshipper']}><StoreSettingsPage /></PrivateRoute>} />
           <Route path="/dashboard/admin"
             element={<PrivateRoute roles={['admin']}><AdminDashboard /></PrivateRoute>} />
 

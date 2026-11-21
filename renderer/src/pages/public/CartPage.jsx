@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { useCart } from '../../hooks/useCart';
 import { fetchCart, clearCartThunk } from '../../store/slices/cartSlice';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
+import { NovaPoshtaPicker } from '../../components/delivery/NovaPoshtaPicker';
 import { orderApi } from '../../api/services';
 import { formatPrice } from '../../utils/format';
 import { notify } from '../../utils/desktop';
@@ -17,14 +18,30 @@ export function CartPage() {
   const navigate = useNavigate();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [form, setForm] = useState({ customerName: '', customerPhone: '', customerAddress: '' });
+  const [form, setForm] = useState({ customerName: '', customerPhone: '' });
+  const [delivery, setDelivery] = useState({
+    deliveryProvider: 'novaposhta',
+    customerAddress: '',
+    ready: false,
+  });
+
+  const handleDeliveryChange = useCallback((value) => setDelivery(value), []);
 
   useEffect(() => { dispatch(fetchCart()); }, [dispatch]);
 
   const handleCheckout = async (e) => {
     e.preventDefault();
-    if (!form.customerName || !form.customerPhone || !form.customerAddress) {
-      toast.error('Заповніть всі поля доставки');
+    if (!form.customerName || !form.customerPhone) {
+      toast.error('Заповніть ім’я та телефон');
+      return;
+    }
+
+    if (!delivery.ready) {
+      toast.error(
+        delivery.deliveryProvider === 'novaposhta'
+          ? 'Оберіть місто та відділення Нової Пошти'
+          : 'Вкажіть адресу доставки',
+      );
       return;
     }
 
@@ -46,15 +63,24 @@ export function CartPage() {
         });
       }
 
-      for (const [supplierId, orderItems] of Object.entries(grouped)) {
+      // Кошик може містити товари різних постачальників, а замовлення
+      // оформлюється на одного. Постачальника визначає сервер за товаром —
+      // клієнт його більше не передає (інакше можна було б обійти магазин).
+      for (const orderItems of Object.values(grouped)) {
         await orderApi.create({
           customerName:    form.customerName,
           customerPhone:   form.customerPhone,
-          customerAddress: form.customerAddress,
-          // Ключ об'єкта — це завжди рядок, і supplierId це UUID.
-          // Number(uuid) дає NaN, і бекенд відповідав
-          // "supplierId must be a uuid".
-          supplierId,
+          customerAddress: delivery.customerAddress,
+          deliveryProvider: delivery.deliveryProvider,
+          ...(delivery.deliveryProvider === 'novaposhta'
+            ? {
+                deliveryType: delivery.deliveryType,
+                deliveryCityRef: delivery.deliveryCityRef,
+                deliveryCity: delivery.deliveryCity,
+                deliveryWarehouseRef: delivery.deliveryWarehouseRef,
+                deliveryWarehouse: delivery.deliveryWarehouse,
+              }
+            : {}),
           items:           orderItems,
         });
       }
@@ -144,8 +170,7 @@ export function CartPage() {
                   onChange={e => setForm(f => ({ ...f, customerName: e.target.value }))} required />
                 <Input label="Телефон" value={form.customerPhone}
                   onChange={e => setForm(f => ({ ...f, customerPhone: e.target.value }))} required />
-                <Input label="Адреса доставки" value={form.customerAddress}
-                  onChange={e => setForm(f => ({ ...f, customerAddress: e.target.value }))} required />
+                <NovaPoshtaPicker onChange={handleDeliveryChange} />
                 <Button type="submit" fullWidth size="lg" loading={submitting}>
                   Підтвердити замовлення
                 </Button>

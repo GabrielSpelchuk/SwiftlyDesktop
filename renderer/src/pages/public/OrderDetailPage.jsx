@@ -7,6 +7,8 @@ import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
 import { Spinner } from '../../components/common/Spinner';
 import { formatPrice, formatDate, ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from '../../utils/format';
+import { desktopBridge, isDesktop } from '../../utils/desktop';
+import { buildInvoiceHtml, invoiceFileName } from '../../utils/invoice';
 import { toast } from 'react-toastify';
 import './OrderDetailPage.css';
 
@@ -18,6 +20,7 @@ export function OrderDetailPage() {
   const [loading, setLoading] = useState(true);
   const [statusForm, setStatusForm] = useState({ status: '', trackingNumber: '' });
   const [updating, setUpdating] = useState(false);
+  const [printing, setPrinting] = useState(false);
 
   useEffect(() => {
     orderApi.getOne(id)
@@ -37,6 +40,30 @@ export function OrderDetailPage() {
       toast.success('Статус оновлено');
     } catch { toast.error('Помилка'); }
     finally { setUpdating(false); }
+  };
+
+  const handleInvoice = async () => {
+    if (!desktopBridge?.saveInvoicePdf) {
+      toast.error('Друк рахунку доступний лише в десктопному застосунку');
+      return;
+    }
+
+    setPrinting(true);
+
+    try {
+      const result = await desktopBridge.saveInvoicePdf({
+        html: buildInvoiceHtml(order),
+        suggestedName: invoiceFileName(order),
+      });
+
+      if (!result?.canceled) {
+        toast.success('Рахунок збережено у PDF');
+      }
+    } catch {
+      toast.error('Не вдалося зберегти рахунок');
+    } finally {
+      setPrinting(false);
+    }
   };
 
   if (loading) return <Spinner />;
@@ -96,6 +123,17 @@ export function OrderDetailPage() {
             <div className="order-detail__section-title">Доставка</div>
             <div className="order-detail__info-row"><span>Отримувач</span><span>{order.customerName}</span></div>
             <div className="order-detail__info-row"><span>Телефон</span><span>{order.customerPhone}</span></div>
+            <div className="order-detail__info-row">
+              <span>Спосіб</span>
+              <span>
+                {order.deliveryProvider === 'novaposhta'
+                  ? `Нова Пошта · ${order.deliveryType === 'postomat' ? 'поштомат' : 'відділення'}`
+                  : 'Ручна адреса'}
+              </span>
+            </div>
+            {order.deliveryCity && (
+              <div className="order-detail__info-row"><span>Місто</span><span>{order.deliveryCity}</span></div>
+            )}
             <div className="order-detail__info-row"><span>Адреса</span><span>{order.customerAddress}</span></div>
             {order.trackingNumber && (
               <div className="order-detail__info-row">
@@ -136,6 +174,25 @@ export function OrderDetailPage() {
               </div>
             )}
           </div>
+
+          {/* Invoice — PDF через Electron printToPDF */}
+          {isDesktop && (
+            <div className="order-detail__section">
+              <div className="order-detail__section-title">Документи</div>
+              <p style={{ color: 'var(--text-muted)', fontSize: 12.5, margin: '0 0 12px', lineHeight: 1.5 }}>
+                Рахунок-фактура з усіма позиціями замовлення. Зберігається як
+                PDF на ваш комп’ютер.
+              </p>
+              <Button
+                variant="secondary"
+                fullWidth
+                loading={printing}
+                onClick={handleInvoice}
+              >
+                Завантажити рахунок (PDF)
+              </Button>
+            </div>
+          )}
 
           {/* Status update — supplier / admin only */}
           {(isSupplier || isAdmin) && (

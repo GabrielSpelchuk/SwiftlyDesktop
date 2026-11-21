@@ -18,9 +18,9 @@ export function ProductFormPage() {
   
   const [form, setForm] = useState({
     name: '',
+    sku: '',
     description: '',
     wholesalePrice: '',
-    retailPrice: '',
     stock: '',
     categoryId: '',
     images: [], 
@@ -36,9 +36,9 @@ export function ProductFormPage() {
         .then(({ data }) => {
           setForm({
             name:           data.name           || '',
+            sku:            data.sku            || '',
             description:    data.description    || '',
             wholesalePrice: data.wholesalePrice  || '',
-            retailPrice:    data.retailPrice     || '',
             stock:          data.stock           ?? '',
             categoryId:     data.categoryId      || '',
             images:         data.images         || [],
@@ -76,16 +76,16 @@ export function ProductFormPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!form.name || !form.wholesalePrice || !form.retailPrice) {
-      toast.error("Заповніть обов'язкові поля: назва, гуртова та роздрібна ціни");
+    if (!form.name || !form.wholesalePrice) {
+      toast.error("Заповніть обов'язкові поля: назва та гуртова ціна");
       return;
     }
 
     const payload = {
       name:           form.name.trim(),
+      sku:            form.sku.trim() || null,
       description:    form.description.trim() || null,
       wholesalePrice: Number(form.wholesalePrice),
-      retailPrice:    Number(form.retailPrice),
       stock:          Number(form.stock) || 0,
       // categoryId — це UUID, тому рядок. Number() тут дає NaN,
       // і бекенд відповідав 400.
@@ -110,10 +110,6 @@ export function ProductFormPage() {
     }
   };
 
-  const margin = form.wholesalePrice && form.retailPrice
-    ? Math.round((Number(form.retailPrice) - Number(form.wholesalePrice)) / Number(form.wholesalePrice) * 100)
-    : null;
-
   if (loading) return <Spinner />;
 
   return (
@@ -128,6 +124,12 @@ export function ProductFormPage() {
             <div className="product-form__section">
               <div className="product-form__section-title">Основна інформація</div>
               <Input label="Назва *" value={form.name} onChange={f('name')} required />
+              <Input
+                label="Артикул (SKU)"
+                placeholder="Наприклад, WH-1001"
+                value={form.sku}
+                onChange={f('sku')}
+              />
               <div className="product-form__textarea-wrap">
                 <label className="field__label">Опис</label>
                 <textarea
@@ -159,31 +161,21 @@ export function ProductFormPage() {
                 required
               />
               <Input
-                label="Роздрібна ціна (₴) *"
-                type="number" step="0.01" min="0"
-                value={form.retailPrice}
-                onChange={f('retailPrice')}
-                required
-              />
-              <Input
                 label="Залишок (шт.)"
                 type="number" min="0"
                 value={form.stock}
                 onChange={f('stock')}
               />
 
-              {margin !== null && !isNaN(margin) && (
-                <div className="product-form__margin-preview">
-                  Маржа:{' '}
-                  <strong style={{ color: margin >= 0 ? 'var(--success)' : 'var(--danger)' }}>
-                    {margin >= 0 ? '+' : ''}{margin}%
-                  </strong>
-                  {' '}— прибуток:{' '}
-                  <strong>
-                    ₴{(Number(form.retailPrice) - Number(form.wholesalePrice)).toFixed(2)}
-                  </strong>
-                </div>
-              )}
+              {/*
+                Роздрібну ціну постачальник більше не задає: її визначає
+                націнка магазину дропшипера. Інакше постачальник міг би
+                продавати покупцям напряму за своєю ціною.
+              */}
+              <div className="product-form__margin-preview">
+                Роздрібну ціну формує магазин дропшипера —{' '}
+                <strong>гуртова + націнка</strong>. Ви бачите лише гуртову ціну.
+              </div>
             </div>
 
             <div className="product-form__section">

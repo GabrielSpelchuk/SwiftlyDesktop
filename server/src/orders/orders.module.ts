@@ -6,9 +6,14 @@ import { Order } from './entities/order.entity';
 import { OrderItem } from '../order-items/entities/order-item.entity';
 import { User } from '../users/entities/user.entity';
 import { MailModule } from '../mail/mail.module';
+import { StoresModule } from '../stores/stores.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Order, OrderItem, User]), MailModule],
+  imports: [
+    TypeOrmModule.forFeature([Order, OrderItem, User]),
+    MailModule,
+    StoresModule,
+  ],
   controllers: [OrdersController],
   providers: [OrdersService],
   exports: [OrdersService],

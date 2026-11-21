@@ -21,6 +21,9 @@ import { CategoriesModule } from './categories/categories.module';
 import { ProductsModule } from './products/products.module';
 import { CartsModule } from './carts/carts.module';
 import { OrdersModule } from './orders/orders.module';
+import { StoresModule } from './stores/stores.module';
+import { StorefrontModule } from './storefront/storefront.module';
+import { NovaposhtaModule } from './novaposhta/novaposhta.module';
 
 /**
  * Десктопна версія працює на вбудованій базі SQLite (драйвер sql.js),
@@ -90,6 +93,9 @@ function resolveSqlJsFile(file: string): string {
     ProductsModule,
     CartsModule,
     OrdersModule,
+    StoresModule,
+    StorefrontModule,
+    NovaposhtaModule,
   ],
   controllers: [AppController],
   providers: [

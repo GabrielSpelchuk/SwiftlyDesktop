@@ -6,6 +6,8 @@ export interface AuthUser {
   email: string;
   role: string;
   name: string;
+  /** false — заявка дропшипера ще не схвалена адміністратором. */
+  isApproved?: boolean;
 }
 
 export const CurrentUser = createParamDecorator(

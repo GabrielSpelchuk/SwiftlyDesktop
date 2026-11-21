@@ -1,6 +1,6 @@
 // RegisterPage.jsx
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { registerThunk } from '../../store/slices/authSlice';
 import { Input, Select } from '../../components/common/Input';
@@ -11,12 +11,14 @@ import './AuthPage.css';
 export function RegisterPage() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   
   const [form, setForm] = useState({ 
     name: '', 
     email: '', 
     password: '', 
     role: 'customer',
+    storeSlug: searchParams.get('store') || '',
     phone: '',
     shopUrl: '',
     salesChannel: '',
@@ -60,6 +62,21 @@ export function RegisterPage() {
             <option value="dropshipper">Дропшипер</option>
             <option value="supplier">Постачальник</option>
           </Select>
+
+          {form.role === 'customer' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <Input
+                label="Код магазину (необов'язково)"
+                placeholder="swiftly-demo"
+                value={form.storeSlug}
+                onChange={e => setForm(f => ({ ...f, storeSlug: e.target.value }))}
+              />
+              <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>
+                Покупець обслуговується магазином дропшипера. Якщо коду немає —
+                буде призначено магазин за замовчуванням.
+              </p>
+            </div>
+          )}
 
           {form.role === 'dropshipper' && (
             <div className="dropshipper-verification-fields" style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '8px' }}>

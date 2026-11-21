@@ -21,6 +21,7 @@ export interface TokenPayload {
   email: string;
   role: string;
   name: string;
+  isApproved: boolean;
 }
 
 @Injectable()
@@ -185,7 +186,13 @@ export class AuthService {
   }
 
   private toPayload(user: User): TokenPayload {
-    return { id: user.id, email: user.email, role: user.role, name: user.name };
+    return {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      name: user.name,
+      isApproved: user.isApproved !== false,
+    };
   }
 
   private generateAccessToken(user: User): Promise<string> {

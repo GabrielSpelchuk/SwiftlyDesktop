@@ -20,4 +20,5 @@ contextBridge.exposeInMainWorld('swiftlyDesktop', {
   openDataFolder: () => ipcRenderer.invoke('app:open-data-folder'),
   openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
   notify: (payload) => ipcRenderer.invoke('app:notify', payload),
+  saveInvoicePdf: (payload) => ipcRenderer.invoke('invoice:save-pdf', payload),
 });

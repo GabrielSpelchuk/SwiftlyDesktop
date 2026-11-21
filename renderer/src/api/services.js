@@ -34,6 +34,35 @@ export const productApi = {
   remove: (id) => api.delete(`/products/${id}`),
 };
 
+// ── Імпорт гуртових цін із CSV ────────────────────────
+export const priceImportApi = {
+  preview: (csv) => api.post('/products/import/preview', { csv }),
+  apply: (csv) => api.post('/products/import/apply', { csv }),
+};
+
+// ── Store (магазин дропшипера) ────────────────────────
+export const storeApi = {
+  getMine: () => api.get('/stores/mine'),
+  updateMine: (data) => api.patch('/stores/mine', data),
+  getCurrent: () => api.get('/stores/current'),
+  getPublic: (slug) => api.get(`/stores/${slug}/public`),
+  getAll: () => api.get('/stores'),
+};
+
+// ── Storefront (локальна вітрина по Wi-Fi) ────────────
+export const storefrontApi = {
+  getStatus: () => api.get('/storefront/status'),
+  start: () => api.post('/storefront/start'),
+  stop: () => api.post('/storefront/stop'),
+};
+
+// ── Довідники Нової Пошти ─────────────────────────────
+export const novaposhtaApi = {
+  cities: (q) => api.get('/novaposhta/cities', { params: { q } }),
+  warehouses: (params) =>
+    api.get('/novaposhta/warehouses', { params: cleanParams(params) }),
+};
+
 // ── Categories ────────────────────────────────────────
 export const categoryApi = {
   getAll: () => api.get('/categories'),

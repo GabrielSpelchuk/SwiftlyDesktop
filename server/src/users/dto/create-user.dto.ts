@@ -50,4 +50,10 @@ export class CreateUserDto {
   @IsString()
   @MaxLength(2000)
   experience?: string;
+
+  /** Код магазину, до якого приєднується покупець (необов'язково). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  storeSlug?: string;
 }

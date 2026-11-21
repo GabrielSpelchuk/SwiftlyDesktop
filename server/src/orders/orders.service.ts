@@ -16,6 +16,16 @@ import { ORDER_SOURCE } from '../utils/orderSource';
 import { ORDER_STATUS } from '../utils/orderStatus';
 import { Roles } from '../utils/roles';
 import { MailService } from '../mail/mail.service';
+import { StoresService } from '../stores/stores.service';
+import {
+  DEFAULT_MARKUP_PERCENT,
+  normalizeMarkup,
+  resolveRetailPriceFor,
+} from '../utils/pricing';
+import type { AuthUser } from '../common/decorators/current-user.decorator';
+
+const NP_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Injectable()
 export class OrdersService {
@@ -26,17 +36,78 @@ export class OrdersService {
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
     private readonly mailService: MailService,
+    private readonly storesService: StoresService,
   ) {}
 
   async create(
     createOrderDto: CreateOrderDto,
-    placedById: string,
-    supplierId: string,
-    role: Roles,
+    user: AuthUser,
+  ): Promise<Order> {
+    // Нова заявка дропшипера не може купувати за гуртовою ціною, поки
+    // адміністратор не схвалить її. Інакше approval був би лише косметичним.
+    if (user.role === Roles.dropshipper && user.isApproved === false) {
+      throw new ForbiddenException(
+        'Ваш акаунт дропшипера ще не схвалено адміністратором',
+      );
+    }
+
+    const order = await this.createOrder(createOrderDto, {
+      placedById: user.id,
+      role: user.role as Roles,
+    });
+
+    return this.forViewer(order, user.role as Roles);
+  }
+
+  /**
+   * Продаж через магазин дропшипера (у т.ч. гостьове замовлення з вітрини).
+   * Використовується локальним сервером вітрини у фазі 2.
+   */
+  createForStore(
+    createOrderDto: CreateOrderDto,
+    storeId: string,
+    placedById: string | null,
+  ): Promise<Order> {
+    return this.createOrder(createOrderDto, {
+      placedById,
+      role: Roles.customer,
+      storeId,
+    });
+  }
+
+  private async createOrder(
+    createOrderDto: CreateOrderDto,
+    buyer: { placedById: string | null; role: Roles; storeId?: string },
   ): Promise<Order> {
     const { items, notes, trackingNumber, ...customerInfo } = createOrderDto;
+    const delivery = this.normalizeDelivery(createOrderDto);
 
-    const source = this.resolveSource(role);
+    // Дропшипер купує у постачальника за оптовою ціною — це B2B-закупівля
+    // без прибутку. Решта ролей купують у магазині за роздрібною ціною.
+    const isWholesalePurchase = buyer.role === Roles.dropshipper;
+    const source = isWholesalePurchase ? ORDER_SOURCE.B2B : ORDER_SOURCE.B2C;
+
+    const store = buyer.storeId
+      ? await this.storesService.getById(buyer.storeId)
+      : await this.storesService.resolveForUser({
+          id: buyer.placedById ?? undefined,
+          role: buyer.role,
+        });
+
+    if (!store && !isWholesalePurchase) {
+      throw new BadRequestException(
+        'Не знайдено магазин, до якого прив’язаний покупець',
+      );
+    }
+
+    if (store && !store.isActive && !isWholesalePurchase) {
+      throw new BadRequestException('Магазин тимчасово не приймає замовлення');
+    }
+
+    const markupPercent = normalizeMarkup(
+      store?.markupPercent ?? DEFAULT_MARKUP_PERCENT,
+    );
+    const markupRules = store?.markupRules ?? null;
 
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
@@ -58,42 +129,70 @@ export class OrdersService {
       let totalWholesale = 0;
       let totalRetail = 0;
       const orderItemsToSave: Partial<OrderItem>[] = [];
+      const suppliers = new Set<string>();
 
       for (const item of items) {
         const product = productMap.get(item.productId);
 
         if (!product || !product.isActive) {
-          throw new BadRequestException(
-            `Product ${item.productId} not found or inactive`,
-          );
+          throw new BadRequestException('Товар недоступний для замовлення');
         }
 
         if (product.stock < item.quantity) {
           throw new BadRequestException(
-            `Insufficient stock for "${product.name}"`,
+            `Недостатньо товару «${product.name}» на складі`,
           );
         }
 
-        totalWholesale += Number(product.wholesalePrice) * item.quantity;
-        totalRetail += Number(product.retailPrice) * item.quantity;
+        suppliers.add(product.supplierId);
+
+        const wholesale = Number(product.wholesalePrice);
+        const retail = isWholesalePurchase
+          ? wholesale
+          : resolveRetailPriceFor(wholesale, markupPercent, markupRules);
+
+        totalWholesale += wholesale * item.quantity;
+        totalRetail += retail * item.quantity;
 
         orderItemsToSave.push({
           productId: item.productId,
           quantity: item.quantity,
-          priceAtOrder: Number(product.retailPrice),
-          wholesalePriceAtOrder: Number(product.wholesalePrice),
+          priceAtOrder: retail,
+          wholesalePriceAtOrder: wholesale,
         });
       }
+
+      // Постачальника визначає сервер за товаром, а не клієнт у запиті.
+      // Інакше можна було б оформити замовлення «напряму» в обхід магазину.
+      if (suppliers.size !== 1) {
+        throw new BadRequestException(
+          'Одне замовлення може містити товари лише одного постачальника',
+        );
+      }
+
+      const [supplierId] = [...suppliers];
 
       const wholesaleSum = Number(totalWholesale.toFixed(2));
       const retailSum = Number(totalRetail.toFixed(2));
 
-      const profit = Number((retailSum - wholesaleSum).toFixed(2));
+      // Прибуток магазину існує лише в роздрібному продажі.
+      const profit = isWholesalePurchase
+        ? 0
+        : Number(Math.max(retailSum - wholesaleSum, 0).toFixed(2));
 
       const order = manager.create(Order, {
         ...customerInfo,
-        placedById,
+        customerAddress: delivery.customerAddress,
+        deliveryProvider: delivery.deliveryProvider,
+        deliveryType: delivery.deliveryType,
+        deliveryCityRef: delivery.deliveryCityRef,
+        deliveryCity: delivery.deliveryCity,
+        deliveryWarehouseRef: delivery.deliveryWarehouseRef,
+        deliveryWarehouse: delivery.deliveryWarehouse,
+        placedById: buyer.placedById,
         supplierId,
+        storeId: store?.id ?? null,
+        dropshipperId: store?.ownerId ?? (isWholesalePurchase ? buyer.placedById : null),
         source,
         notes: notes?.trim() || null,
         trackingNumber: trackingNumber?.trim() || null,
@@ -113,10 +212,10 @@ export class OrdersService {
 
       await this.decrementStock(manager, items);
 
-      if (source === ORDER_SOURCE.B2B) {
+      if (source === ORDER_SOURCE.B2C && store && profit > 0) {
         await manager.increment(
           User,
-          { id: placedById, role: Roles.dropshipper },
+          { id: store.ownerId },
           'balance',
           profit,
         );
@@ -124,7 +223,7 @@ export class OrdersService {
 
       await queryRunner.commitTransaction();
 
-      return this.getOrderById(savedOrder.id, Roles.admin, placedById);
+      return this.getOrderById(savedOrder.id, Roles.admin, buyer.placedById);
     } catch (error) {
       await queryRunner.rollbackTransaction();
       throw error;
@@ -133,8 +232,65 @@ export class OrdersService {
     }
   }
 
-  private resolveSource(role: Roles): ORDER_SOURCE {
-    return role === Roles.dropshipper ? ORDER_SOURCE.B2B : ORDER_SOURCE.B2C;
+  /**
+   * Перевіряє дані доставки та формує єдиний текст адреси.
+   *
+   * Для Нової Пошти клієнт передає ref-и відділення й міста, а текст
+   * адреси сервер збирає сам — так він не може розійтися з вибраним
+   * відділенням. Без provider-а все працює як раніше (ручна адреса).
+   */
+  private normalizeDelivery(dto: CreateOrderDto): {
+    customerAddress: string;
+    deliveryProvider: 'novaposhta' | 'manual';
+    deliveryType: 'branch' | 'postomat' | null;
+    deliveryCityRef: string | null;
+    deliveryCity: string | null;
+    deliveryWarehouseRef: string | null;
+    deliveryWarehouse: string | null;
+  } {
+    if (dto.deliveryProvider !== 'novaposhta') {
+      return {
+        customerAddress: dto.customerAddress.trim(),
+        deliveryProvider: 'manual',
+        deliveryType: null,
+        deliveryCityRef: null,
+        deliveryCity: null,
+        deliveryWarehouseRef: null,
+        deliveryWarehouse: null,
+      };
+    }
+
+    const type = dto.deliveryType;
+    const cityRef = (dto.deliveryCityRef ?? '').trim();
+    const city = (dto.deliveryCity ?? '').trim();
+    const warehouseRef = (dto.deliveryWarehouseRef ?? '').trim();
+    const warehouse = (dto.deliveryWarehouse ?? '').trim();
+
+    if (type !== 'branch' && type !== 'postomat') {
+      throw new BadRequestException(
+        'Оберіть тип доставки Нової Пошти: відділення або поштомат',
+      );
+    }
+
+    if (!NP_UUID_RE.test(cityRef) || !city) {
+      throw new BadRequestException('Оберіть місто Нової Пошти');
+    }
+
+    if (!NP_UUID_RE.test(warehouseRef) || !warehouse) {
+      throw new BadRequestException(
+        'Оберіть відділення або поштомат Нової Пошти',
+      );
+    }
+
+    return {
+      customerAddress: `Нова Пошта: ${city}, ${warehouse}`,
+      deliveryProvider: 'novaposhta',
+      deliveryType: type,
+      deliveryCityRef: cityRef,
+      deliveryCity: city,
+      deliveryWarehouseRef: warehouseRef,
+      deliveryWarehouse: warehouse,
+    };
   }
 
   private async decrementStock(
@@ -152,7 +308,7 @@ export class OrdersService {
 
       if (!result.affected) {
         throw new BadRequestException(
-          `Not enough stock for product ${item.productId}`,
+          'Недостатньо товару на складі. Оновіть кошик і спробуйте ще раз.',
         );
       }
     }
@@ -161,7 +317,7 @@ export class OrdersService {
   async findByUser(userId: string, role: Roles): Promise<Order[]> {
     // Хто що бачить:
     //   supplier     -> замовлення, які ВІН має виконати (supplierId)
-    //   dropshipper  -> замовлення, які ВІН оформив (placedById)
+    //   dropshipper  -> усі продажі свого магазину + власні B2B-закупівлі
     //   customer     -> замовлення, які ВІН оформив (placedById)
     //   admin        -> усі
     const where =
@@ -169,19 +325,37 @@ export class OrdersService {
         ? { supplierId: userId }
         : role === Roles.admin
           ? {}
-          : { placedById: userId };
+          : role === Roles.dropshipper
+            ? [{ dropshipperId: userId }, { placedById: userId }]
+            : { placedById: userId };
 
-    return this.ordersRepository.find({
+    const orders = await this.ordersRepository.find({
       where,
-      relations: { placedBy: true, supplier: true, items: { product: true } },
+      relations: {
+        placedBy: true,
+        supplier: true,
+        store: true,
+        items: { product: true },
+      },
       order: { createdAt: 'DESC' },
     });
+
+    return orders.map((order) => this.forViewer(order, role));
   }
 
-  async getOrderById(id: string, role: Roles, userId: string): Promise<Order> {
+  async getOrderById(
+    id: string,
+    role: Roles,
+    userId: string | null,
+  ): Promise<Order> {
     const order = await this.ordersRepository.findOne({
       where: { id },
-      relations: { placedBy: true, supplier: true, items: { product: true } },
+      relations: {
+        placedBy: true,
+        supplier: true,
+        store: true,
+        items: { product: true },
+      },
     });
 
     if (!order) {
@@ -189,13 +363,65 @@ export class OrdersService {
     }
 
     const isParticipant =
-      order.placedById === userId || order.supplierId === userId;
+      (!!userId && order.placedById === userId) ||
+      (!!userId && order.supplierId === userId) ||
+      (!!userId && order.dropshipperId === userId);
 
     if (role !== Roles.admin && !isParticipant) {
       throw new ForbiddenException('You cannot view this order');
     }
 
-    return order;
+    return this.forViewer(order, role);
+  }
+
+  /**
+   * Прибирає з замовлення те, чого не повинен бачити покупець.
+   *
+   * Покупець бачить лише роздрібну ціну: гуртова ціна, прибуток і
+   * постачальник — комерційна таємниця дропшипера. Публічний токен
+   * вітрини не віддаємо в жодній ролі: це фактично ключ до магазину.
+   */
+  private forViewer(order: Order, role: Roles): Order {
+    const view: Record<string, any> = { ...order };
+
+    const store = order.store;
+
+    if (store) {
+      view.store = {
+        id: store.id,
+        name: store.name,
+        slug: store.slug,
+        description: store.description,
+        isActive: store.isActive,
+      };
+    }
+
+    if (role !== Roles.customer) {
+      return view as Order;
+    }
+
+    delete view.totalWholesale;
+    delete view.profit;
+    delete view.supplierId;
+    delete view.dropshipperId;
+    delete view.supplier;
+    delete view.placedBy;
+
+    view.items = (order.items ?? []).map((item) => {
+      const itemView: Record<string, any> = { ...item };
+
+      delete itemView.wholesalePriceAtOrder;
+
+      if (itemView.product) {
+        itemView.product = { ...itemView.product };
+        delete itemView.product.wholesalePrice;
+        delete itemView.product.supplierId;
+      }
+
+      return itemView;
+    });
+
+    return view as Order;
   }
 
   async updateStatus(
@@ -226,16 +452,18 @@ export class OrdersService {
 
     const saved = await this.ordersRepository.save(order);
 
-    const customer = await this.usersRepository.findOne({
-      where: { id: saved.placedById },
-    });
+    if (saved.placedById) {
+      const customer = await this.usersRepository.findOne({
+        where: { id: saved.placedById },
+      });
 
-    if (customer) {
-      await this.mailService.sendOrderStatusEmail(
-        customer.email,
-        saved.status,
-        saved.trackingNumber,
-      );
+      if (customer) {
+        await this.mailService.sendOrderStatusEmail(
+          customer.email,
+          saved.status,
+          saved.trackingNumber,
+        );
+      }
     }
 
     return saved;
@@ -250,8 +478,9 @@ export class OrdersService {
 
     const isOwner = order.placedById === userId;
     const isSupplier = order.supplierId === userId;
+    const isDropshipper = order.dropshipperId === userId;
 
-    if (role !== Roles.admin && !isOwner && !isSupplier) {
+    if (role !== Roles.admin && !isOwner && !isSupplier && !isDropshipper) {
       throw new ForbiddenException('You cannot delete this order');
     }
 
@@ -276,6 +505,20 @@ export class OrdersService {
           { id: item.productId },
           'stock',
           item.quantity,
+        );
+      }
+
+      // Скасування продажу знімає й нарахований прибуток магазину.
+      if (
+        order.source === ORDER_SOURCE.B2C &&
+        order.dropshipperId &&
+        Number(order.profit) > 0
+      ) {
+        await manager.decrement(
+          User,
+          { id: order.dropshipperId },
+          'balance',
+          Number(order.profit),
         );
       }
 

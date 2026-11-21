@@ -3,6 +3,8 @@ import {
   CreateDateColumn,
   Entity,
   Index,
+  JoinColumn,
+  ManyToOne,
   OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
@@ -11,6 +13,7 @@ import { Roles } from '../../utils/roles';
 import { Product } from '../../products/entities/product.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { Cart } from '../../carts/entities/cart.entity';
+import { Store } from '../../stores/entities/store.entity';
 
 @Entity({ name: 'users' })
 export class User {
@@ -45,6 +48,14 @@ export class User {
   @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
   balance!: number;
 
+  /** Магазин, у якому обслуговується покупець (прив'язка клієнта). */
+  @Column({ name: 'store_id', type: 'varchar', nullable: true })
+  storeId!: string | null;
+
+  @ManyToOne(() => Store, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'store_id' })
+  store!: Store | null;
+
   @Column({ name: 'shop_url', type: 'varchar', nullable: true })
   shopUrl!: string | null;
 
@@ -65,6 +76,9 @@ export class User {
 
   @OneToMany(() => Order, (order) => order.supplier)
   supplierOrders!: Order[];
+
+  @OneToMany(() => Order, (order) => order.dropshipper)
+  dropshipperOrders!: Order[];
 
   @OneToMany(() => Cart, (cart) => cart.user)
   carts!: Cart[];

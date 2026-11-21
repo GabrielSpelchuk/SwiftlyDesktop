@@ -5,7 +5,9 @@ import { Order } from '../orders/entities/order.entity';
 import { OrderItem } from '../order-items/entities/order-item.entity';
 import { Product } from '../products/entities/product.entity';
 import { User } from '../users/entities/user.entity';
+import { Store } from '../stores/entities/store.entity';
 import { Roles } from '../utils/roles';
+import { ORDER_SOURCE } from '../utils/orderSource';
 
 export interface StatusCount {
   status: string;
@@ -29,13 +31,17 @@ export class AnalyticsService {
     private readonly productsRepository: Repository<Product>,
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
+    @InjectRepository(Store)
+    private readonly storesRepository: Repository<Store>,
   ) {}
 
   async forSupplier(supplierId: string) {
+    // Постачальник заробляє на оптовій ціні: роздрібну націнку
+    // забирає магазин дропшипера, тому revenue = сума totalWholesale.
     const [totalOrders, revenue, activeProducts, totalProducts] =
       await Promise.all([
         this.ordersRepository.count({ where: { supplierId } }),
-        this.sum('totalRetail', { supplierId }),
+        this.sum('totalWholesale', { supplierId }),
         this.productsRepository.count({
           where: { supplierId, isActive: true },
         }),
@@ -59,9 +65,9 @@ export class AnalyticsService {
 
   async forDropshipper(dropshipperId: string) {
     const [totalOrders, totalProfit, ordersByStatus, user] = await Promise.all([
-      this.ordersRepository.count({ where: { placedById: dropshipperId } }),
-      this.sum('profit', { placedById: dropshipperId }),
-      this.countByStatus('placedById', dropshipperId),
+      this.ordersRepository.count({ where: { dropshipperId } }),
+      this.sum('profit', { dropshipperId }),
+      this.countByStatus('dropshipperId', dropshipperId),
       this.usersRepository.findOne({ where: { id: dropshipperId } }),
     ]);
 
@@ -74,15 +80,25 @@ export class AnalyticsService {
   }
 
   async forAdmin() {
-    const [totalUsers, totalProducts, totalOrders, revenue, profit, blocked] =
-      await Promise.all([
-        this.usersRepository.count(),
-        this.productsRepository.count(),
-        this.ordersRepository.count(),
-        this.sum('totalRetail', {}),
-        this.sum('profit', {}),
-        this.usersRepository.count({ where: { isBlocked: true } }),
-      ]);
+    const [
+      totalUsers,
+      totalProducts,
+      totalOrders,
+      revenue,
+      profit,
+      blocked,
+      totalStores,
+    ] = await Promise.all([
+      this.usersRepository.count(),
+      this.productsRepository.count(),
+      this.ordersRepository.count(),
+      // GMV вважаємо лише за роздрібними продажами: B2B-закупівлі
+      // дропшиперів не є виручкою платформи.
+      this.sum('totalRetail', { source: ORDER_SOURCE.B2C }),
+      this.sum('profit', {}),
+      this.usersRepository.count({ where: { isBlocked: true } }),
+      this.storesRepository.count(),
+    ]);
 
     const ordersByStatus = await this.countByStatus('id', undefined, true);
 
@@ -100,6 +116,7 @@ export class AnalyticsService {
       totalOrders,
       revenue,
       profit,
+      totalStores,
       ordersByStatus,
       usersByRole: usersByRole.map((row) => ({
         role: row.role,
@@ -150,7 +167,7 @@ export class AnalyticsService {
   }
 
   private async countByStatus(
-    column: 'supplierId' | 'placedById' | 'id',
+    column: 'supplierId' | 'placedById' | 'dropshipperId' | 'id',
     value?: string,
     all = false,
   ): Promise<StatusCount[]> {

@@ -479,6 +479,81 @@ function registerIpc() {
 
     return true;
   });
+
+  /**
+   * Друк рахунку у PDF.
+   *
+   * Renderer передає готовий HTML (A4, українською). Документ рендериться
+   * в окремому прихованому вікні без preload і Node-доступу, після чого
+   * printToPDF віддає байти, а користувач обирає, куди зберегти файл.
+   */
+  ipcMain.handle('invoice:save-pdf', async (_event, payload) => {
+    const html = typeof payload?.html === 'string' ? payload.html : '';
+
+    if (!html.trim()) {
+      throw new Error('Порожній вміст рахунку');
+    }
+
+    if (html.length > 8 * 1024 * 1024) {
+      throw new Error('Рахунок завеликий для друку');
+    }
+
+    const suggested = String(payload?.suggestedName || 'swiftly-invoice.pdf')
+      .replace(/[\\/:*?"<>|]/g, '-')
+      .replace(/\.pdf$/i, '');
+    const defaultPath = path.join(
+      app.getPath('documents'),
+      `${suggested || 'swiftly-invoice'}.pdf`,
+    );
+
+    const owner = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+    const save = await dialog.showSaveDialog(owner, {
+      title: 'Зберегти рахунок',
+      defaultPath,
+      buttonLabel: 'Зберегти PDF',
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    });
+
+    if (save.canceled || !save.filePath) {
+      return { canceled: true, filePath: null };
+    }
+
+    const printWindow = new BrowserWindow({
+      show: false,
+      width: 900,
+      height: 1200,
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        backgroundThrottling: false,
+      },
+    });
+
+    try {
+      await printWindow.loadURL(
+        `data:text/html;charset=UTF-8,${encodeURIComponent(html)}`,
+      );
+
+      // Даємо Chromium завершити верстку перед друком.
+      await new Promise((resolve) => setTimeout(resolve, 150));
+
+      const pdf = await printWindow.webContents.printToPDF({
+        printBackground: true,
+        pageSize: 'A4',
+        margins: { top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 },
+      });
+
+      fs.mkdirSync(path.dirname(save.filePath), { recursive: true });
+      fs.writeFileSync(save.filePath, pdf);
+
+      return { canceled: false, filePath: save.filePath };
+    } finally {
+      if (!printWindow.isDestroyed()) {
+        printWindow.destroy();
+      }
+    }
+  });
 }
 
 function lockDownSession() {
@@ -666,6 +741,231 @@ async function runSmokeTest(healthUrl, appUrl) {
 
     const dashboardShot = await shot('smoke-dashboard.png');
 
+    // Перемикаємось між ролями без форми входу: логін через API ставить
+    // refresh-cookie, а accessToken у localStorage відновлює Redux після
+    // перезавантаження сторінки.
+    const loginAs = async (email, targetPath) => {
+      const login = await script(`
+        (async () => {
+          const response = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              email: ${JSON.stringify(email)},
+              password: 'password123',
+            }),
+          });
+
+          if (!response.ok) {
+            return { status: response.status };
+          }
+
+          const data = await response.json();
+          localStorage.setItem('accessToken', data.accessToken);
+
+          return { status: response.status, role: data.user?.role };
+        })()
+      `);
+
+      if (login.status !== 200) {
+        throw new Error(`Cannot login as ${email}: ${login.status}`);
+      }
+
+      const loaded = waitForLoad(mainWindow);
+      await script(`location.assign(${JSON.stringify(targetPath)}); true`);
+      await loaded;
+    };
+
+    // ── Імпорт цін: сторінка, CSV-перевірка через реальний API ──
+    await loginAs('supplier@swiftly.com', '/dashboard/supplier/import');
+
+    const importPage = await poll(
+      `(() => ({
+        url: location.pathname,
+        page: Boolean(document.querySelector('.import-page')),
+        textarea: Boolean(document.querySelector('#csv-text')),
+        templateButton: [...document.querySelectorAll('button')]
+          .some((node) => node.textContent.includes('Завантажити шаблон')),
+      }))()`,
+      (state) => state.page && state.textarea,
+    );
+
+    await script(`
+      (async () => {
+        const token = localStorage.getItem('accessToken');
+        const products = await fetch('/api/products/my/list', {
+          headers: { authorization: 'Bearer ' + token },
+        }).then((response) => response.json());
+
+        const usable = (Array.isArray(products) ? products : [])
+          .filter((product) => product.sku)
+          .slice(0, 2);
+
+        const csv = [
+          'sku;price;stock',
+          ...usable.map((product) =>
+            [
+              product.sku,
+              (Number(product.wholesalePrice) + 1.5).toFixed(2),
+              Number(product.stock) + 1,
+            ].join(';'),
+          ),
+        ].join('\\n');
+
+        const textarea = document.querySelector('#csv-text');
+        const setValue = Object.getOwnPropertyDescriptor(
+          HTMLTextAreaElement.prototype,
+          'value',
+        ).set;
+
+        setValue.call(textarea, csv);
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+
+        [...document.querySelectorAll('button')]
+          .find((node) => node.textContent.trim() === 'Перевірити файл')
+          ?.click();
+
+        return { csv, count: usable.length };
+      })()
+    `);
+
+    const importPreview = await poll(
+      `(() => ({
+        rows: document.querySelectorAll('.import-table__row').length,
+        summary: [...document.querySelectorAll('.import-summary__item')]
+          .map((node) => node.textContent.replace(/\\s+/g, ' ').trim()),
+        apply: document.querySelector('.import-apply button')?.textContent.trim() ?? null,
+      }))()`,
+      (state) => state.rows >= 2,
+    );
+
+    const importShot = await shot('smoke-import.png');
+
+    // ── Магазин: базова націнка, правила, картка вітрини ──
+    await loginAs('dropshipper@swiftly.com', '/dashboard/dropshipper/store');
+
+    const storePage = await poll(
+      `(() => ({
+        url: location.pathname,
+        page: Boolean(document.querySelector('.store-page')),
+        title: document.querySelector('.dashboard__title')?.textContent ?? null,
+        rulesEditor: Boolean(document.querySelector('.store-rules-editor')),
+        addRuleButton: [...document.querySelectorAll('button')]
+          .some((node) => node.textContent.includes('+ Правило')),
+        storefrontCard: Boolean(document.querySelector('.storefront-card')),
+        storefrontBadge: document.querySelector('.storefront-badge')?.textContent.trim() ?? null,
+        storefrontAction: [...document.querySelectorAll('.storefront-card button')]
+          .map((node) => node.textContent.trim())
+          .find((text) => /вітрину/i.test(text)) ?? null,
+        markupStat: [...document.querySelectorAll('.stat-card')]
+          .find((node) => node.textContent.includes('Базова націнка'))
+          ?.querySelector('.stat-card__value')?.textContent.trim() ?? null,
+      }))()`,
+      (state) => state.page && state.rulesEditor && state.storefrontCard,
+    );
+
+    const storeShot = await shot('smoke-store.png');
+
+    // ── Замовлення: кнопка рахунку та міст Electron ──
+    const orderInfo = await script(`
+      (async () => {
+        const token = localStorage.getItem('accessToken');
+        const orders = await fetch('/api/orders', {
+          headers: { authorization: 'Bearer ' + token },
+        }).then((response) => response.json());
+
+        return {
+          count: Array.isArray(orders) ? orders.length : 0,
+          id: Array.isArray(orders) ? orders[0]?.id ?? null : null,
+        };
+      })()
+    `);
+
+    if (!orderInfo.id) {
+      throw new Error('No orders available for invoice check');
+    }
+
+    {
+      const loaded = waitForLoad(mainWindow);
+      await script(`location.assign('/orders/${orderInfo.id}'); true`);
+      await loaded;
+    }
+
+    const invoicePage = await poll(
+      `(() => ({
+        url: location.pathname,
+        detail: Boolean(document.querySelector('.order-detail')),
+        invoiceButton: [...document.querySelectorAll('button')]
+          .some((node) => node.textContent.includes('Завантажити рахунок')),
+        bridge: typeof window.swiftlyDesktop?.saveInvoicePdf === 'function',
+      }))()`,
+      (state) => state.detail && state.invoiceButton,
+    );
+
+    const invoiceShot = await shot('smoke-invoice.png');
+
+    // ── Кошик покупця: блок доставки Нової Пошти ──
+    // Мережа тут не потрібна: поки місто не введене, довідник не
+    // запитується, тому smoke-тест лишається офлайн-сумісним.
+    await loginAs('customer@swiftly.com', '/catalog');
+
+    const cartAdd = await script(`
+      (async () => {
+        const token = localStorage.getItem('accessToken');
+        const catalog = await fetch('/api/products?limit=1').then((response) => response.json());
+        const product = catalog.products?.[0];
+
+        if (!product) return { ok: false, reason: 'no products' };
+
+        const response = await fetch('/api/cart/items', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: 'Bearer ' + token,
+          },
+          body: JSON.stringify({ productId: product.id, quantity: 1 }),
+        });
+
+        return { ok: response.ok, status: response.status, product: product.name };
+      })()
+    `);
+
+    if (!cartAdd.ok) {
+      throw new Error(`Cannot add product to cart: ${JSON.stringify(cartAdd)}`);
+    }
+
+    {
+      const loaded = waitForLoad(mainWindow);
+      await script(`location.assign('/cart'); true`);
+      await loaded;
+    }
+
+    await poll(
+      `(() => {
+        const button = [...document.querySelectorAll('button')]
+          .find((node) => node.textContent.includes('Оформити замовлення'));
+
+        if (button) button.click();
+        return Boolean(button);
+      })()`,
+      (state) => state === true,
+    );
+
+    const deliveryPage = await poll(
+      `(() => ({
+        url: location.pathname,
+        cart: Boolean(document.querySelector('.cart-page')),
+        picker: Boolean(document.querySelector('.np-picker')),
+        modeButtons: [...document.querySelectorAll('.np-picker__modes button')]
+          .map((node) => node.textContent.trim()),
+        cityInput: Boolean(document.querySelector('#np-city')),
+        manualInput: Boolean(document.querySelector('#manual-address')),
+      }))()`,
+      (state) => state.cart && state.picker && state.cityInput,
+    );
+
+    const deliveryShot = await shot('smoke-delivery.png');
+
     const errors = smokeConsole.filter((entry) => entry.level >= 2);
 
     console.log(
@@ -676,8 +976,21 @@ async function runSmokeTest(healthUrl, appUrl) {
         renderer,
         catalogue,
         dashboard,
+        importPage,
+        importPreview,
+        storePage,
+        orderInfo,
+        invoicePage,
+        deliveryPage,
         consoleErrors: errors,
-        screenshots: { catalogueShot, dashboardShot },
+        screenshots: {
+          catalogueShot,
+          dashboardShot,
+          importShot,
+          storeShot,
+          invoiceShot,
+          deliveryShot,
+        },
       }),
     );
 
@@ -697,7 +1010,21 @@ async function runSmokeTest(healthUrl, appUrl) {
       !catalogue.page ||
       catalogue.cards === 0 ||
       dashboard.url !== '/dashboard/admin' ||
-      !dashboard.loggedInUser;
+      !dashboard.loggedInUser ||
+      !importPage.page ||
+      importPreview.rows < 2 ||
+      !importPreview.summary.some((item) => /Буде оновлено\s*2/.test(item)) ||
+      !importPreview.apply?.includes('Оновити 2') ||
+      !storePage.page ||
+      !storePage.rulesEditor ||
+      !storePage.storefrontCard ||
+      !storePage.storefrontAction ||
+      !invoicePage.bridge ||
+      !invoicePage.invoiceButton ||
+      !deliveryPage.picker ||
+      deliveryPage.modeButtons.length !== 2 ||
+      !deliveryPage.modeButtons.includes('Нова Пошта') ||
+      !deliveryPage.modeButtons.includes('Вручну');
 
     app.exit(failed ? 1 : 0);
   } catch (error) {

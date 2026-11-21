@@ -5,11 +5,13 @@ import { StatCard } from '../../components/dashboard/StatCard';
 import { OrderCard } from '../../components/orders/OrderCard';
 import { Button } from '../../components/common/Button';
 import { Spinner } from '../../components/common/Spinner';
-import { formatPrice, formatPriceExact, formatPercent } from '../../utils/format';
+import { useAuth } from '../../hooks/useAuth';
+import { formatPrice, formatPriceExact } from '../../utils/format';
 import { toast } from 'react-toastify';
 import './Dashboard.css';
 
 export function SupplierDashboard() {
+  const { isSupplier } = useAuth();
   const [stats, setStats] = useState(null);
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -48,9 +50,16 @@ export function SupplierDashboard() {
           <div className="dashboard__tag">ПОСТАЧАЛЬНИК</div>
           <h1 className="dashboard__title">Панель управління</h1>
         </div>
-        <Link to="/dashboard/supplier/products/new">
-          <Button variant="primary">+ Новий товар</Button>
-        </Link>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          {isSupplier && (
+            <Link to="/dashboard/supplier/import">
+              <Button variant="secondary">Імпорт цін</Button>
+            </Link>
+          )}
+          <Link to="/dashboard/supplier/products/new">
+            <Button variant="primary">+ Новий товар</Button>
+          </Link>
+        </div>
       </div>
 
       <div className="dashboard__stats">
@@ -84,9 +93,8 @@ export function SupplierDashboard() {
             <div className="products-table__head">
               <span></span>
               <span>Назва</span>
+              <span>SKU</span>
               <span className="products-table__num">Гурт</span>
-              <span className="products-table__num">Роздріб</span>
-              <span className="products-table__num">Маржа</span>
               <span className="products-table__num">Залишок</span>
               <span>Статус</span>
               <span>Дії</span>
@@ -94,10 +102,6 @@ export function SupplierDashboard() {
             {products.length === 0 ? (
               <div className="dashboard__empty products-table__empty">Товарів ще немає</div>
             ) : products.map((p) => {
-              const wholesale = Number(p.wholesalePrice) || 0;
-              const retail = Number(p.retailPrice) || 0;
-              const margin = wholesale > 0 ? ((retail - wholesale) / wholesale) * 100 : null;
-
               return (
                 <div key={p.id} className="products-table__row">
                   {p.images?.[0] ? (
@@ -111,14 +115,10 @@ export function SupplierDashboard() {
                     <span style={{ fontSize: 20, opacity: 0.3 }}>📷</span>
                   )}
                   <span className="products-table__name" title={p.name}>{p.name}</span>
-                  <span className="products-table__cell products-table__num">{formatPriceExact(p.wholesalePrice)}</span>
-                  <span className="products-table__cell products-table__num">{formatPriceExact(p.retailPrice)}</span>
-                  <span
-                    className="products-table__cell products-table__num"
-                    style={{ color: margin === null ? 'var(--text-muted)' : margin > 0 ? 'var(--success)' : 'var(--danger)' }}
-                  >
-                    {margin === null ? '—' : formatPercent(margin)}
+                  <span className="products-table__cell" style={{ color: 'var(--text-secondary)', fontFamily: 'var(--font-mono, monospace)', fontSize: 12 }}>
+                    {p.sku || '—'}
                   </span>
+                  <span className="products-table__cell products-table__num">{formatPriceExact(p.wholesalePrice)}</span>
                   <span
                     className="products-table__cell products-table__num"
                     style={{ color: p.stock === 0 ? 'var(--danger)' : 'inherit' }}

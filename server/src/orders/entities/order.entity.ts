@@ -13,10 +13,13 @@ import { OrderItem } from '../../order-items/entities/order-item.entity';
 import { User } from '../../users/entities/user.entity';
 import { ORDER_SOURCE } from '../../utils/orderSource';
 import { ORDER_STATUS } from '../../utils/orderStatus';
+import { Store } from '../../stores/entities/store.entity';
 
 @Entity({ name: 'orders' })
 @Index(['placedById'])
 @Index(['supplierId'])
+@Index(['storeId'])
+@Index(['dropshipperId'])
 export class Order {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -40,6 +43,58 @@ export class Order {
   @Column({ name: 'customer_address', type: 'text' })
   customerAddress!: string;
 
+  /**
+   * Спосіб доставки. `manual` — звичайний текст, `novaposhta` — вибір
+   * відділення або поштомату з довідника. Адреса дублюється в
+   * customerAddress, щоб старі екрани й рахунки працювали без змін.
+   */
+  @Column({
+    name: 'delivery_provider',
+    type: 'varchar',
+    length: 20,
+    nullable: true,
+  })
+  deliveryProvider!: 'novaposhta' | 'manual' | null;
+
+  @Column({
+    name: 'delivery_type',
+    type: 'varchar',
+    length: 20,
+    nullable: true,
+  })
+  deliveryType!: 'branch' | 'postomat' | null;
+
+  @Column({
+    name: 'delivery_city_ref',
+    type: 'varchar',
+    length: 64,
+    nullable: true,
+  })
+  deliveryCityRef!: string | null;
+
+  @Column({
+    name: 'delivery_city',
+    type: 'varchar',
+    length: 200,
+    nullable: true,
+  })
+  deliveryCity!: string | null;
+
+  @Column({
+    name: 'delivery_warehouse_ref',
+    type: 'varchar',
+    length: 64,
+    nullable: true,
+  })
+  deliveryWarehouseRef!: string | null;
+
+  @Column({
+    name: 'delivery_warehouse',
+    type: 'text',
+    nullable: true,
+  })
+  deliveryWarehouse!: string | null;
+
   @Column({ name: 'tracking_number', type: 'varchar', nullable: true })
   trackingNumber!: string | null;
 
@@ -55,12 +110,34 @@ export class Order {
   @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
   profit!: number;
 
-  @Column({ name: 'placed_by', type: 'varchar' })
-  placedById!: string;
+  @Column({ name: 'placed_by', type: 'varchar', nullable: true })
+  placedById!: string | null;
 
-  @ManyToOne(() => User, (user) => user.placedOrders, { onDelete: 'CASCADE' })
+  @ManyToOne(() => User, (user) => user.placedOrders, {
+    nullable: true,
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'placed_by' })
-  placedBy!: User;
+  placedBy!: User | null;
+
+  /** Магазин, через який продано товар (завжди магазин дропшипера). */
+  @Column({ name: 'store_id', type: 'varchar', nullable: true })
+  storeId!: string | null;
+
+  @ManyToOne(() => Store, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'store_id' })
+  store!: Store | null;
+
+  /** Дропшипер, якому належить прибуток із замовлення. */
+  @Column({ name: 'dropshipper_id', type: 'varchar', nullable: true })
+  dropshipperId!: string | null;
+
+  @ManyToOne(() => User, (user) => user.dropshipperOrders, {
+    nullable: true,
+    onDelete: 'SET NULL',
+  })
+  @JoinColumn({ name: 'dropshipper_id' })
+  dropshipper!: User | null;
 
   @Column({ name: 'supplier_id', type: 'varchar' })
   supplierId!: string;

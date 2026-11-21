@@ -30,11 +30,11 @@ export class CreateProductDto {
   @Min(0)
   wholesalePrice!: number;
 
-  @IsNotEmpty()
-  @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
-  @Min(0)
-  retailPrice!: number;
+  /** Артикул постачальника (для імпорту прайсів). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  sku?: string;
 
   @IsOptional()
   @Type(() => Number)
