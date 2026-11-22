@@ -81,4 +81,27 @@ export class StoreProductsController {
     await this.storeProductsService.unassignProduct(storeId, productId, user);
     return { success: true };
   }
+
+  @Post('confirm-receipt/:storeId')
+  @Roles(Role.dropshipper, Role.admin)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Підтвердити отримання товару (incomingStock -> virtualStock)' })
+  async confirmReceipt(
+    @Param('storeId') storeId: string,
+    @Body() items: Array<{ productId: string; quantity: number }>,
+    @CurrentUser() user: AuthUser,
+  ) {
+    await this.storeProductsService.confirmReceipt(storeId, items);
+    return { success: true };
+  }
+
+  @Get('reorder-alerts/:storeId')
+  @Roles(Role.dropshipper, Role.admin)
+  @ApiOperation({ summary: 'Отримати товари, що впали нижче reorderPoint' })
+  async getReorderAlerts(
+    @Param('storeId') storeId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.storeProductsService.checkReorderPoint(storeId);
+  }
 }

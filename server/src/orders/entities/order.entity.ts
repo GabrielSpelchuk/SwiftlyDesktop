@@ -98,6 +98,14 @@ export class Order {
   @Column({ name: 'tracking_number', type: 'varchar', nullable: true })
   trackingNumber!: string | null;
 
+  /** Чи це правдивий дропшипінг: постачальник відправляє безпосередньо клієнту. */
+  @Column({ name: 'is_dropship', type: 'boolean', default: false })
+  isDropship!: boolean;
+
+  /** ID пов'язаного B2B-замовлення (для зв'язку B2C ↔ B2B у дропшипінгу). */
+  @Column({ name: 'b2b_order_id', type: 'uuid', nullable: true })
+  b2bOrderId!: string | null;
+
   @Column({ type: 'text', nullable: true })
   notes!: string | null;
 

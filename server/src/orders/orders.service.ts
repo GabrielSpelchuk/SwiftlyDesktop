@@ -174,6 +174,7 @@ export class OrdersService {
         if (!isWholesalePurchase && store) {
           let available = false;
           let stock = 0;
+          let supplierStock = 0;
           if (isOwnProduct && ownProduct) {
             const check = await this.ownProductsService.checkAvailability(
               store.id,
@@ -190,10 +191,17 @@ export class OrdersService {
             );
             available = check.available;
             stock = check.virtualStock;
+            supplierStock = check.supplierStock ?? 0;
           }
           if (!available) {
             throw new BadRequestException(
               `Недостатньо товару «${productName}» у магазині (доступно: ${stock})`,
+            );
+          }
+          // Перевірка: virtualStock не може перевищувати supplierStock
+          if (supplierStock > 0 && stock > supplierStock) {
+            throw new BadRequestException(
+              `Віртуальний залишок (${stock}) перевищує залишок постачальника (${supplierStock}) для товару «${productName}». Скоригуйте virtualStock.`,
             );
           }
         } else if (isWholesalePurchase) {
@@ -211,9 +219,9 @@ export class OrdersService {
 
         // Розрахунок цін
         if (isOwnProduct) {
-          // Власний товар: ціна = retailPrice (дропшипер отримує весь прибуток)
+          // Власний товар: ціна = retailPrice, wholesale = 0 (дропшипер отримує весь прибуток)
           retail = Number(ownProduct!.retailPrice);
-          // Для власних товарів wholesale = retail (прибуток іде повністю дропшиперу)
+          wholesale = 0; // власні товари не мають закупівельної ціни від постачальника
         } else {
           retail = isWholesalePurchase
             ? wholesale
@@ -283,12 +291,71 @@ export class OrdersService {
       await this.decrementStock(manager, items, store?.id, isWholesalePurchase);
 
       if (source === ORDER_SOURCE.B2C && store && profit > 0) {
-        await manager.increment(
-          User,
-          { id: store.ownerId },
-          'balance',
-          profit,
-        );
+        // Використовуємо update замість increment, щоб залишитися в транзакції
+        await manager
+          .createQueryBuilder()
+          .update(User)
+          .set({ balance: () => `balance + ${profit}` })
+          .where('id = :id', { id: store.ownerId })
+          .execute();
+      }
+
+      // Авто-створення B2B-замовлення для правдивиго дропшипінгу
+      // Якщо це B2C замовлення магазину з товарами постачальника (не OwnProduct)
+      if (source === ORDER_SOURCE.B2C && store && !isWholesalePurchase) {
+        const supplierProducts = items.filter((item) => {
+          const product = productMap.get(item.productId);
+          return product && !product.isActive; // не OwnProduct
+        });
+
+        if (supplierProducts.length > 0 && suppliers.size === 1) {
+          const [b2bSupplierId] = [...suppliers];
+
+          // Створюємо B2B замовлення для постачальника з адресою КЛІЄНТА
+          const b2bOrder = manager.create(Order, {
+            customerName: customerInfo.customerName,
+            customerPhone: customerInfo.customerPhone,
+            customerAddress: delivery.customerAddress, // адреса КЛІЄНТА
+            deliveryProvider: delivery.deliveryProvider,
+            deliveryType: delivery.deliveryType,
+            deliveryCityRef: delivery.deliveryCityRef,
+            deliveryCity: delivery.deliveryCity,
+            deliveryWarehouseRef: delivery.deliveryWarehouseRef,
+            deliveryWarehouse: delivery.deliveryWarehouse,
+            placedById: store.ownerId, // дропшипер, який ініціював
+            supplierId: b2bSupplierId,
+            storeId: null, // B2B не прив'язане до магазину
+            dropshipperId: store.ownerId,
+            source: ORDER_SOURCE.B2B,
+            notes: `Дропшипінг: авто-створено з B2C замовлення ${savedOrder.id.slice(0, 8)}`,
+            trackingNumber: null, // поставиться постачальником при відправці
+            totalWholesale: wholesaleSum,
+            totalRetail: wholesaleSum, // B2B ціна = wholesale
+            profit: 0,
+            isDropship: true,
+            b2bOrderId: null, // буде оновлено нижче
+          });
+
+          const savedB2BOrder = await manager.save(Order, b2bOrder);
+
+          // Зв'язуємо B2C ↔ B2B
+          savedOrder.b2bOrderId = savedB2BOrder.id;
+          await manager.save(Order, savedOrder);
+
+          // Створюємо OrderItem для B2B
+          const b2bItems = supplierProducts.map((item) => ({
+            productId: item.productId,
+            quantity: item.quantity,
+            priceAtOrder: Number(productMap.get(item.productId)?.wholesalePrice ?? 0),
+            wholesalePriceAtOrder: Number(productMap.get(item.productId)?.wholesalePrice ?? 0),
+            orderId: savedB2BOrder.id,
+          }));
+
+          await manager.insert(OrderItem, b2bItems);
+
+          // Списуємо глобальний склад постачальника ПРИ ВІДПРАВЦІ (SHIPPED), не зараз
+          // Тут лише фіксуємо, що замовлення створено
+        }
       }
 
       await queryRunner.commitTransaction();
@@ -497,6 +564,18 @@ export class OrdersService {
       };
     }
 
+    // Для правдивиго дропшипінгу: постачальник МАЄ бачити ПІБ/телефон клієнта,
+    // щоб оформити відправку НП. Адреса доставки (НП відділення) вже є в customerAddress.
+    // Для звичайних B2B (не dropship) — отримувач це дропшипер, дані клієнта не показуємо.
+    if (role === Roles.supplier && order.isDropship) {
+      // Показуємо реальні дані клієнта для оформлення НП
+      // customerName, customerPhone, customerAddress вже є правильними (скопійовані з B2C)
+    } else if (role === Roles.supplier && !order.isDropship) {
+      // Звичайне B2B: отримувач — дропшипер, клієнтські дані не потрібні
+      view.customerName = 'Дропшипер (отримувач)';
+      view.customerPhone = '—';
+    }
+
     if (role !== Roles.customer) {
       return view as Order;
     }
@@ -545,6 +624,7 @@ export class OrdersService {
       throw new BadRequestException('Delivered order status cannot be changed');
     }
 
+    const oldStatus = order.status;
     order.status = updateOrderDto.status;
 
     if (updateOrderDto.trackingNumber !== undefined) {
@@ -553,6 +633,45 @@ export class OrdersService {
 
     const saved = await this.ordersRepository.save(order);
 
+    // Якщо це B2B дропшипінг і статус змінився на SHIPPED — списуємо склад постачальника + підтверджуємо отримання
+    if (
+      order.isDropship &&
+      order.source === ORDER_SOURCE.B2B &&
+      oldStatus !== ORDER_STATUS.SHIPPED &&
+      saved.status === ORDER_STATUS.SHIPPED
+    ) {
+      // Списуємо глобальний склад постачальника
+      for (const item of order.items ?? []) {
+        await this.dataSource
+          .createQueryBuilder()
+          .update('products')
+          .set({ stock: () => `stock - ${item.quantity}` })
+          .where('id = :id', { id: item.productId })
+          .andWhere('stock >= :quantity', { quantity: item.quantity })
+          .execute();
+      }
+
+      // Підтверджуємо отримання у дропшипера: incomingStock -> virtualStock
+      if (order.dropshipperId) {
+        await this.storeProductsService.confirmReceipt(order.dropshipperId, order.items ?? []);
+      }
+    }
+
+    // Синхронізуємо трек-номер в пов'язаному B2C замовленні
+    if (order.isDropship && order.source === ORDER_SOURCE.B2B && saved.trackingNumber) {
+      const b2cOrder = await this.ordersRepository.findOne({
+        where: { b2bOrderId: order.id },
+      });
+      if (b2cOrder) {
+        b2cOrder.trackingNumber = saved.trackingNumber;
+        if (b2cOrder.status === ORDER_STATUS.NEW) {
+          b2cOrder.status = ORDER_STATUS.PROCESSING;
+        }
+        await this.ordersRepository.save(b2cOrder);
+      }
+    }
+
+    // Сповіщення для B2C клієнта (якщо є placedById)
     if (saved.placedById) {
       const customer = await this.usersRepository.findOne({
         where: { id: saved.placedById },
@@ -562,6 +681,20 @@ export class OrdersService {
         await this.mailService.sendOrderStatusEmail(
           customer.email,
           saved.status,
+          saved.trackingNumber,
+        );
+      }
+    }
+
+    // Сповіщення дропшипера про відправку (якщо це B2B дропшипінг)
+    if (order.isDropship && order.source === ORDER_SOURCE.B2B && saved.trackingNumber && order.dropshipperId) {
+      const dropshipper = await this.usersRepository.findOne({
+        where: { id: order.dropshipperId },
+      });
+      if (dropshipper) {
+        await this.mailService.sendOrderStatusEmail(
+          dropshipper.email,
+          `Дропшипінг: відправлено`,
           saved.trackingNumber,
         );
       }

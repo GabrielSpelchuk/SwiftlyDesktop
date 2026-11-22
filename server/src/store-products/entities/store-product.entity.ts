@@ -39,6 +39,14 @@ export class StoreProduct {
   @Column({ name: 'virtual_stock', type: 'int', default: 0 })
   virtualStock!: number;
 
+  /** Очікуваний надходження (замовлено у постачальника, ще не отримано). */
+  @Column({ name: 'incoming_stock', type: 'int', default: 0 })
+  incomingStock!: number;
+
+  /** Точка повторного замовлення: якщо virtualStock <= reorderPoint — сповіщення дропшипера. */
+  @Column({ name: 'reorder_point', type: 'int', default: 0 })
+  reorderPoint!: number;
+
   /** Різдрібна ціна, встановлена дропшипером для цього товару в цьому магазині.
    *  Якщо null — використовується markup магазину (markupPercent/markupRules).
    *  Якщо задано — має пріоритет над markup. */

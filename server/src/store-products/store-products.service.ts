@@ -14,12 +14,16 @@ import type { AuthUser } from '../common/decorators/current-user.decorator';
 export interface AssignProductsDto {
   productIds: string[];
   virtualStock?: number;
+  incomingStock?: number; // Очікуваний надходження
   retailPrice?: number; // Опціонально: дропшипер може задати фіксовану роздрібну ціну
+  reorderPoint?: number; // Точка повторного замовлення
 }
 
 export interface UpdateVirtualStockDto {
   virtualStock: number;
+  incomingStock?: number; // Очікуваний надходження
   retailPrice?: number; // Опціонально: оновити фіксовану ціну
+  reorderPoint?: number; // Точка повторного замовлення
 }
 
 @Injectable()
@@ -86,6 +90,8 @@ export class StoreProductsService {
       if (link) {
         link.isActive = true;
         link.virtualStock = dto.virtualStock ?? link.virtualStock;
+        link.incomingStock = dto.incomingStock ?? link.incomingStock;
+        link.reorderPoint = dto.reorderPoint ?? link.reorderPoint;
         if (dto.retailPrice !== undefined) {
           link.retailPrice = dto.retailPrice;
         }
@@ -94,6 +100,8 @@ export class StoreProductsService {
           storeId,
           productId: product.id,
           virtualStock: dto.virtualStock ?? 0,
+          incomingStock: dto.incomingStock ?? 0,
+          reorderPoint: dto.reorderPoint ?? 0,
           retailPrice: dto.retailPrice ?? null,
           isActive: true,
         });
@@ -104,7 +112,7 @@ export class StoreProductsService {
     return results;
   }
 
-  /** Оновити віртуальний залишок та/або фіксовану роздрібну ціну товару у магазині. */
+  /** Оновити віртуальний залишок, очікуваний надходження, точку замовлення та/або фіксовану ціну. */
   async updateVirtualStock(
     storeId: string,
     productId: string,
@@ -125,6 +133,12 @@ export class StoreProductsService {
     }
 
     link.virtualStock = Math.max(0, dto.virtualStock);
+    if (dto.incomingStock !== undefined) {
+      link.incomingStock = Math.max(0, dto.incomingStock);
+    }
+    if (dto.reorderPoint !== undefined) {
+      link.reorderPoint = Math.max(0, dto.reorderPoint);
+    }
     if (dto.retailPrice !== undefined) {
       link.retailPrice = dto.retailPrice;
     }
@@ -174,23 +188,27 @@ export class StoreProductsService {
     return allProducts.filter((p) => !assignedIdSet.has(p.id));
   }
 
-  /** Перевірити наявність товару для замовлення (віртуальний stock). */
+  /** Перевірити наявність товару для замовлення (віртуальний stock + перевірка постачальника). */
   async checkAvailability(
     storeId: string,
     productId: string,
     quantity: number,
-  ): Promise<{ available: boolean; virtualStock: number }> {
+  ): Promise<{ available: boolean; virtualStock: number; supplierStock?: number }> {
     const link = await this.storeProductRepo.findOne({
       where: { storeId, productId, isActive: true },
+      relations: { product: true },
     });
 
     if (!link) {
       return { available: false, virtualStock: 0 };
     }
 
+    const supplierStock = link.product?.stock ?? 0;
+
     return {
       available: link.virtualStock >= quantity,
       virtualStock: link.virtualStock,
+      supplierStock,
     };
   }
 
@@ -211,5 +229,52 @@ export class StoreProductsService {
         .andWhere('productId = :productId', { productId: item.productId })
         .execute();
     }
+  }
+
+  /** Підтвердити отримання товару: incomingStock -> virtualStock (при SHIPPED/DELIVERED B2B). */
+  async confirmReceipt(
+    storeId: string,
+    items: Array<{ productId: string; quantity: number }>,
+  ): Promise<void> {
+    for (const item of items) {
+      await this.storeProductRepo
+        .createQueryBuilder()
+        .update(StoreProduct)
+        .set({
+          virtualStock: () => `virtual_stock + ${item.quantity}`,
+          incomingStock: () =>
+            `CASE WHEN incoming_stock >= ${item.quantity} THEN incoming_stock - ${item.quantity} ELSE 0 END`,
+        })
+        .where('storeId = :storeId', { storeId })
+        .andWhere('productId = :productId', { productId: item.productId })
+        .execute();
+    }
+  }
+
+  /** Перевірити чи впав virtualStock нижче reorderPoint і повернути список таких товарів. */
+  async checkReorderPoint(storeId: string): Promise<
+    Array<{
+      productId: string;
+      productName: string;
+      virtualStock: number;
+      reorderPoint: number;
+    }>
+  > {
+    const links = await this.storeProductRepo
+      .createQueryBuilder('sp')
+      .leftJoinAndSelect('sp.product', 'p')
+      .where('sp.storeId = :storeId', { storeId })
+      .andWhere('sp.isActive = true')
+      .andWhere('sp.reorderPoint > 0')
+      .andWhere('sp.virtualStock <= sp.reorderPoint')
+      .select(['sp.productId', 'p.name', 'sp.virtualStock', 'sp.reorderPoint'])
+      .getRawMany();
+
+    return links.map((l) => ({
+      productId: l.sp_productId,
+      productName: l.p_name,
+      virtualStock: l.sp_virtualStock,
+      reorderPoint: l.sp_reorderPoint,
+    }));
   }
 }

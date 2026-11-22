@@ -86,10 +86,28 @@ export class UsersService {
       );
     }
 
+    // Заборона: постачальник не може реєструватися як дропшипер і навпаки.
+    // Перевіряємо, чи email/телефон вже використовуються в іншій B2B-ролі.
     const existUser = await this.findByEmail(email);
 
     if (existUser) {
+      if (existUser.role !== role) {
+        throw new BadRequestException(
+          'Цей email уже зареєстрований як інша B2B-роль. Не можна бути одночасно постачальником і дропшипером.',
+        );
+      }
       throw new ConflictException('Email is already registered');
+    }
+
+    if (phone) {
+      const existPhone = await this.usersRepository.findOne({
+        where: { phone: phone.trim() },
+      });
+      if (existPhone && existPhone.role !== role) {
+        throw new BadRequestException(
+          'Цей телефон уже зареєстрований як інша B2B-роль.',
+        );
+      }
     }
 
     const salt = await bcrypt.genSalt(10);
