@@ -7,6 +7,7 @@ import { Category } from './categories/entities/category.entity';
 import { Product } from './products/entities/product.entity';
 import { Order } from './orders/entities/order.entity';
 import { Store } from './stores/entities/store.entity';
+import { StoreProduct } from './store-products/entities/store-product.entity';
 import { Roles } from './utils/roles';
 import { ORDER_SOURCE } from './utils/orderSource';
 import { ORDER_STATUS } from './utils/orderStatus';
@@ -32,6 +33,7 @@ export async function seedIfEmpty(dataSource: DataSource): Promise<boolean> {
   const products = dataSource.getRepository(Product);
   const orders = dataSource.getRepository(Order);
   const stores = dataSource.getRepository(Store);
+  const storeProducts = dataSource.getRepository(StoreProduct);
 
   const password = await bcrypt.hash('password123', 10);
 
@@ -152,6 +154,20 @@ export async function seedIfEmpty(dataSource: DataSource): Promise<boolean> {
           categoryId: (categoryBySlug.get(categorySlug) ?? createdCategories[0]).id,
         }),
       ),
+    );
+  }
+
+  // ── Призначення товарів магазину дропшипера ──────────────────────
+  // У реальному дропшипінгу дропшипер обирає, що продавати.
+  // Тут для демо призначаємо всі товари з віртуальними залишками.
+  for (const product of createdProducts) {
+    await storeProducts.save(
+      storeProducts.create({
+        storeId: store.id,
+        productId: product.id,
+        virtualStock: product.stock, // Початково дорівнює глобальному
+        isActive: true,
+      }),
     );
   }
 

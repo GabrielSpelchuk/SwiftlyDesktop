@@ -23,7 +23,7 @@ export function Footer() {
           <p className="footer__tagline">Платформа для сучасного дропшипінгу</p>
         </div>
         <div className="footer__links">
-          <Link to="/catalog">Каталог</Link>
+          {isLoggedIn && <Link to="/catalog">Каталог</Link>}
           {isLoggedIn ? (
             <>
               {dashboard && <Link to={dashboard}>Панель</Link>}
@@ -33,7 +33,8 @@ export function Footer() {
           ) : (
             <>
               <Link to="/login">Увійти</Link>
-              <Link to="/register">Реєстрація</Link>
+              <Link to="/register" className="footer__link--primary">Стати дропшипером</Link>
+              <Link to="/register?role=supplier" className="footer__link--secondary">Стати постачальником</Link>
             </>
           )}
         </div>

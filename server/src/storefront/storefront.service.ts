@@ -1,4 +1,4 @@
-import {
+﻿import {
   BadRequestException,
   HttpException,
   Injectable,
@@ -30,6 +30,12 @@ import {
   resolveRetailPriceFor,
 } from '../utils/pricing';
 import { renderStorefrontPage } from './storefront-page';
+import { renderCustomerRegisterPage } from './storefront-register-page';
+import { UsersService } from '../users/users.service';
+import { MailService } from '../mail/mail.service';
+import { CreateCustomerDto } from '../users/dto/create-customer.dto';
+import { StoreProductsService } from '../store-products/store-products.service';
+import { OwnProductsService } from '../own-products/own-products.service';
 
 interface LanAddress {
   label: string;
@@ -47,23 +53,24 @@ interface StorefrontStatus {
   port: number | null;
   urls: Array<{ label: string; url: string; address: string }>;
   primaryUrl: string | null;
+  registrationUrl: string | null;
   qrDataUrl: string | null;
   startedAt: string | null;
   warning: string | null;
 }
 
 /**
- * Локальна вітрина по Wi-Fi.
+ * Р›РѕРєР°Р»СЊРЅР° РІС–С‚СЂРёРЅР° РїРѕ Wi-Fi.
  *
- * Дропшипер натискає «Відкрити вітрину» — у застосунку піднімається
- * окремий HTTP-сервер, доступний лише в локальній мережі. Він віддає
- * мобільну сторінку магазину та два API-методи (каталог і замовлення).
+ * Р”СЂРѕРїС€РёРїРµСЂ РЅР°С‚РёСЃРєР°С” В«Р’С–РґРєСЂРёС‚Рё РІС–С‚СЂРёРЅСѓВ» вЂ” Сѓ Р·Р°СЃС‚РѕСЃСѓРЅРєСѓ РїС–РґРЅС–РјР°С”С‚СЊСЃСЏ
+ * РѕРєСЂРµРјРёР№ HTTP-СЃРµСЂРІРµСЂ, РґРѕСЃС‚СѓРїРЅРёР№ Р»РёС€Рµ РІ Р»РѕРєР°Р»СЊРЅС–Р№ РјРµСЂРµР¶С–. Р’С–РЅ РІС–РґРґР°С”
+ * РјРѕР±С–Р»СЊРЅСѓ СЃС‚РѕСЂС–РЅРєСѓ РјР°РіР°Р·РёРЅСѓ С‚Р° РґРІР° API-РјРµС‚РѕРґРё (РєР°С‚Р°Р»РѕРі С– Р·Р°РјРѕРІР»РµРЅРЅСЏ).
  *
- * Навіщо окремий сервер, а не основний Nest:
- *  - основний API слухає 127.0.0.1 і містить адмінку, замовлення всіх
- *    ролей тощо. Виставляти його в мережу небезпечно.
- *  - вітрина — єдина публічна поверхня, і вона обмежена одним магазином
- *    та секретним токеном у шляху.
+ * РќР°РІС–С‰Рѕ РѕРєСЂРµРјРёР№ СЃРµСЂРІРµСЂ, Р° РЅРµ РѕСЃРЅРѕРІРЅРёР№ Nest:
+ *  - РѕСЃРЅРѕРІРЅРёР№ API СЃР»СѓС…Р°С” 127.0.0.1 С– РјС–СЃС‚РёС‚СЊ Р°РґРјС–РЅРєСѓ, Р·Р°РјРѕРІР»РµРЅРЅСЏ РІСЃС–С…
+ *    СЂРѕР»РµР№ С‚РѕС‰Рѕ. Р’РёСЃС‚Р°РІР»СЏС‚Рё Р№РѕРіРѕ РІ РјРµСЂРµР¶Сѓ РЅРµР±РµР·РїРµС‡РЅРѕ.
+ *  - РІС–С‚СЂРёРЅР° вЂ” С”РґРёРЅР° РїСѓР±Р»С–С‡РЅР° РїРѕРІРµСЂС…РЅСЏ, С– РІРѕРЅР° РѕР±РјРµР¶РµРЅР° РѕРґРЅРёРј РјР°РіР°Р·РёРЅРѕРј
+ *    С‚Р° СЃРµРєСЂРµС‚РЅРёРј С‚РѕРєРµРЅРѕРј Сѓ С€Р»СЏС…Сѓ.
  */
 @Injectable()
 export class StorefrontService implements OnModuleDestroy {
@@ -79,6 +86,10 @@ export class StorefrontService implements OnModuleDestroy {
     private readonly ordersService: OrdersService,
     private readonly novaposhtaService: NovaposhtaService,
     private readonly dataSource: DataSource,
+    private readonly usersService: UsersService,
+    private readonly mailService: MailService,
+    private readonly storeProductsService: StoreProductsService,
+    private readonly ownProductsService: OwnProductsService,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
@@ -89,7 +100,7 @@ export class StorefrontService implements OnModuleDestroy {
     const store = await this.storesService.findByOwner(ownerId);
 
     if (!store) {
-      throw new NotFoundException('У вас ще немає магазину');
+      throw new NotFoundException('РЈ РІР°СЃ С‰Рµ РЅРµРјР°С” РјР°РіР°Р·РёРЅСѓ');
     }
 
     const active = this.server !== null && this.currentStoreId === store.id;
@@ -106,12 +117,13 @@ export class StorefrontService implements OnModuleDestroy {
       port: active ? this.currentPort : null,
       urls,
       primaryUrl: urls[0]?.url ?? null,
+      registrationUrl: urls[0] ? `${urls[0].url}/register` : null,
       qrDataUrl: urls[0]
         ? await this.toQrDataUrl(urls[0].url)
         : null,
       startedAt: active ? this.startedAt : null,
       warning: active && !urls.some((url) => url.address !== '127.0.0.1')
-        ? 'Не знайдено мережевого інтерфейсу. Підключіть комп’ютер до Wi-Fi.'
+        ? 'РќРµ Р·РЅР°Р№РґРµРЅРѕ РјРµСЂРµР¶РµРІРѕРіРѕ С–РЅС‚РµСЂС„РµР№СЃСѓ. РџС–РґРєР»СЋС‡С–С‚СЊ РєРѕРјРївЂ™СЋС‚РµСЂ РґРѕ Wi-Fi.'
         : null,
     };
   }
@@ -120,12 +132,12 @@ export class StorefrontService implements OnModuleDestroy {
     const store = await this.storesService.findByOwner(ownerId);
 
     if (!store) {
-      throw new NotFoundException('У вас ще немає магазину');
+      throw new NotFoundException('РЈ РІР°СЃ С‰Рµ РЅРµРјР°С” РјР°РіР°Р·РёРЅСѓ');
     }
 
     if (!store.isActive) {
       throw new BadRequestException(
-        'Магазин вимкнено. Увімкніть його в налаштуваннях і спробуйте ще раз.',
+        'РњР°РіР°Р·РёРЅ РІРёРјРєРЅРµРЅРѕ. РЈРІС–РјРєРЅС–С‚СЊ Р№РѕРіРѕ РІ РЅР°Р»Р°С€С‚СѓРІР°РЅРЅСЏС… С– СЃРїСЂРѕР±СѓР№С‚Рµ С‰Рµ СЂР°Р·.',
       );
     }
 
@@ -161,7 +173,7 @@ export class StorefrontService implements OnModuleDestroy {
     const store = await this.storesService.findByOwner(ownerId);
 
     if (!store) {
-      throw new NotFoundException('У вас ще немає магазину');
+      throw new NotFoundException('РЈ РІР°СЃ С‰Рµ РЅРµРјР°С” РјР°РіР°Р·РёРЅСѓ');
     }
 
     await this.stopServer();
@@ -183,7 +195,7 @@ export class StorefrontService implements OnModuleDestroy {
 
     await new Promise<void>((resolve) => {
       server.close(() => resolve());
-      // Якщо якийсь телефон тримає keep-alive з'єднання — не чекаємо вічно.
+      // РЇРєС‰Рѕ СЏРєРёР№СЃСЊ С‚РµР»РµС„РѕРЅ С‚СЂРёРјР°С” keep-alive Р·'С”РґРЅР°РЅРЅСЏ вЂ” РЅРµ С‡РµРєР°С”РјРѕ РІС–С‡РЅРѕ.
       setTimeout(resolve, 1500);
     });
   }
@@ -209,7 +221,7 @@ export class StorefrontService implements OnModuleDestroy {
         url: `http://${entry.address}:${port}${path}`,
       })),
       {
-        label: 'Цей комп’ютер',
+        label: 'Р¦РµР№ РєРѕРјРївЂ™СЋС‚РµСЂ',
         address: '127.0.0.1',
         url: `http://127.0.0.1:${port}${path}`,
       },
@@ -226,13 +238,13 @@ export class StorefrontService implements OnModuleDestroy {
         }
 
         result.push({
-          label: `${iface} · ${entry.address}`,
+          label: `${iface} В· ${entry.address}`,
           address: entry.address,
         });
       }
     }
 
-    // Найімовірніше телефон у тій самій мережі бачить 192.168.x.x.
+    // РќР°Р№С–РјРѕРІС–СЂРЅС–С€Рµ С‚РµР»РµС„РѕРЅ Сѓ С‚С–Р№ СЃР°РјС–Р№ РјРµСЂРµР¶С– Р±Р°С‡РёС‚СЊ 192.168.x.x.
     const score = (address: string): number => {
       if (address.startsWith('192.168.')) return 0;
       if (address.startsWith('10.')) return 1;
@@ -271,7 +283,7 @@ export class StorefrontService implements OnModuleDestroy {
 
     app.use(express.json({ limit: '128kb' }));
 
-    // ── Сторінка вітрини ──────────────────────────────────────
+    // в”Ђв”Ђ РЎС‚РѕСЂС–РЅРєР° РІС–С‚СЂРёРЅРё в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
     app.get(
       '/s/:slug/:token',
       this.limit(60, 60_000),
@@ -291,7 +303,7 @@ export class StorefrontService implements OnModuleDestroy {
       },
     );
 
-    // ── Каталог магазину ──────────────────────────────────────
+    // в”Ђв”Ђ РљР°С‚Р°Р»РѕРі РјР°РіР°Р·РёРЅСѓ в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
     app.get(
       '/s/:slug/:token/api/products',
       this.limit(180, 60_000),
@@ -308,11 +320,10 @@ export class StorefrontService implements OnModuleDestroy {
           }
 
           const markup = normalizeMarkup(store.markupPercent);
-          const products = await this.dataSource.getRepository(Product).find({
-            where: { isActive: true },
-            relations: { category: true },
-            order: { createdAt: 'DESC' },
-          });
+          // Товари постачальників, призначені магазину
+          const assignedLinks = await this.storeProductsService.findAssignedForStore(store.id);
+          // Власні товари дропшипера
+          const ownProducts = await this.ownProductsService.findActiveForStore(store.id);
 
           res.setHeader('Cache-Control', 'no-store');
           res.json({
@@ -321,19 +332,32 @@ export class StorefrontService implements OnModuleDestroy {
               slug: store.slug,
               description: store.description,
             },
-            products: products.map((product) => ({
-              id: product.id,
-              name: product.name,
-              description: product.description,
-              image: product.images?.[0] ?? null,
-              retailPrice: resolveRetailPriceFor(
-                product.wholesalePrice,
-                markup,
-                store.markupRules,
-              ),
-              stock: product.stock,
-              categoryName: product.category?.name ?? null,
-            })),
+            products: [
+              ...assignedLinks.map((link) => ({
+                id: link.product.id,
+                name: link.product.name,
+                description: link.product.description,
+                image: link.product.images?.[0] ?? null,
+                retailPrice: link.retailPrice !== null
+                  ? Number(link.retailPrice)
+                  : resolveRetailPriceFor(
+                      link.product.wholesalePrice,
+                      markup,
+                      store.markupRules,
+                    ),
+                stock: link.virtualStock,
+                categoryName: link.product.category?.name ?? null,
+              })),
+              ...ownProducts.map((own) => ({
+                id: own.id,
+                name: own.name,
+                description: own.description,
+                image: own.images?.[0] ?? null,
+                retailPrice: Number(own.retailPrice),
+                stock: own.stock,
+                categoryName: own.category?.name ?? null,
+              })),
+            ],
           });
         } catch (error) {
           this.fail(res, error, 'products');
@@ -341,7 +365,7 @@ export class StorefrontService implements OnModuleDestroy {
       },
     );
 
-    // ── Довідники Нової Пошти для вітрини ────────────────────
+    // в”Ђв”Ђ Р”РѕРІС–РґРЅРёРєРё РќРѕРІРѕС— РџРѕС€С‚Рё РґР»СЏ РІС–С‚СЂРёРЅРё в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
     app.get(
       '/s/:slug/:token/api/novaposhta/cities',
       this.limit(120, 60_000),
@@ -405,7 +429,29 @@ export class StorefrontService implements OnModuleDestroy {
       },
     );
 
-    // ── Замовлення з вітрини ──────────────────────────────────
+    // в”Ђв”Ђ Р РµС”СЃС‚СЂР°С†С–СЏ РїРѕРєСѓРїС†СЏ Р·Р° РїРѕСЃРёР»Р°РЅРЅСЏРј РјР°РіР°Р·РёРЅСѓ в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
+    app.get(
+      '/s/:slug/:token/register',
+      this.limit(60, 60_000),
+      async (req: Request, res: Response) => {
+        const store = await this.resolveStore(
+          String(req.params.slug),
+          String(req.params.token),
+        );
+
+        if (!store) {
+          this.notFound(res);
+          return;
+        }
+
+        res.setHeader('Cache-Control', 'no-store');
+        res
+          .type('html')
+          .send(renderCustomerRegisterPage(store.name));
+      },
+    );
+
+    // в”Ђв”Ђ Р—Р°РјРѕРІР»РµРЅРЅСЏ Р· РІС–С‚СЂРёРЅРё в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
     app.post(
       '/s/:slug/:token/api/orders',
       this.limit(20, 60_000),
@@ -457,11 +503,67 @@ export class StorefrontService implements OnModuleDestroy {
       },
     );
 
+    // в”Ђв”Ђ Р РµС”СЃС‚СЂР°С†С–СЏ РїРѕРєСѓРїС†СЏ С‡РµСЂРµР· РІС–С‚СЂРёРЅСѓ в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
+    // РџРѕРєСѓРїРµС†СЊ СЂРµС”СЃС‚СЂСѓС”С‚СЊСЃСЏ СЃР°РјРµ Р·Р° storefront-РїРѕСЃРёР»Р°РЅРЅСЏРј, С‚РѕРјСѓ
+    // Р°РІС‚РѕРјР°С‚РёС‡РЅРѕ РїСЂРёРІвЂ™СЏР·СѓС”С‚СЊСЃСЏ РґРѕ С†СЊРѕРіРѕ РјР°РіР°Р·РёРЅСѓ. РЈ РіРѕР»РѕРІРЅРѕРјСѓ API С‚Р°РєСѓ
+    // СЂРµС”СЃС‚СЂР°С†С–СЋ РїСЂРёС…РѕРІР°РЅРѕ: С‚Р°Рј РґРѕСЃС‚СѓРїРЅС– Р»РёС€Рµ РґСЂРѕРїС€РёРїРµСЂРё Р№ РїРѕСЃС‚Р°С‡Р°Р»СЊРЅРёРєРё.
+    app.post(
+      '/s/:slug/:token/api/auth/register',
+      this.limit(5, 60_000),
+      async (req: Request, res: Response) => {
+        try {
+          const store = await this.resolveStore(
+            String(req.params.slug),
+            String(req.params.token),
+          );
+
+          if (!store) {
+            this.notFound(res);
+            return;
+          }
+
+          const dto = plainToInstance(CreateCustomerDto, req.body ?? {});
+
+          const errors = await validate(dto, {
+            whitelist: true,
+            forbidNonWhitelisted: true,
+          });
+
+          if (errors.length > 0) {
+            res.status(400).json({ message: firstError(errors) });
+            return;
+          }
+
+          const user = await this.usersService.registerCustomer(dto, store.id);
+          const activationToken = user.activationToken;
+
+          if (activationToken) {
+            await this.mailService.sendActivationEmail(user.email, activationToken);
+          }
+
+          res.status(201).json({
+            message: activationToken
+              ? 'Р РµС”СЃС‚СЂР°С†С–СЏ СѓСЃРїС–С€РЅР°. РџРµСЂРµРІС–СЂС‚Рµ РїРѕС€С‚Сѓ РґР»СЏ Р°РєС‚РёРІР°С†С–С—.'
+              : `Р РµС”СЃС‚СЂР°С†С–СЏ СѓСЃРїС–С€РЅР°. РђРєР°СѓРЅС‚ РїСЂРёРІвЂ™СЏР·Р°РЅРѕ РґРѕ РјР°РіР°Р·РёРЅСѓ В«${store.name}В».`,
+            activationRequired: Boolean(activationToken),
+            user: {
+              id: user.id,
+              email: user.email,
+              name: user.name,
+              storeId: store.id,
+            },
+          });
+        } catch (error) {
+          this.fail(res, error, 'auth-register');
+        }
+      },
+    );
+
     app.get('/', (_req: Request, res: Response) => {
       res
         .status(404)
         .type('text')
-        .send('Відкрийте посилання або QR-код із застосунку Swiftly.');
+        .send('Р’С–РґРєСЂРёР№С‚Рµ РїРѕСЃРёР»Р°РЅРЅСЏ Р°Р±Рѕ QR-РєРѕРґ С–Р· Р·Р°СЃС‚РѕСЃСѓРЅРєРєСѓ Swiftly.');
     });
 
     app.use((_req: Request, res: Response) => {
@@ -502,7 +604,7 @@ export class StorefrontService implements OnModuleDestroy {
     res
       .status(404)
       .type('text')
-      .send('Вітрину не знайдено. Відкрийте актуальне посилання із застосунку.');
+      .send('Р’С–С‚СЂРёРЅСѓ РЅРµ Р·РЅР°Р№РґРµРЅРѕ. Р’С–РґРєСЂРёР№С‚Рµ Р°РєС‚СѓР°Р»СЊРЅРµ РїРѕСЃРёР»Р°РЅРЅСЏ С–Р· Р·Р°СЃС‚РѕСЃСѓРЅРєСѓ.');
   }
 
   private fail(res: Response, error: unknown, scope: string): void {
@@ -513,7 +615,7 @@ export class StorefrontService implements OnModuleDestroy {
         typeof payload === 'string'
           ? payload
           : ((payload as { message?: string | string[] }).message ??
-            'Не вдалося обробити запит');
+            'РќРµ РІРґР°Р»РѕСЃСЏ РѕР±СЂРѕР±РёС‚Рё Р·Р°РїРёС‚');
 
       this.logger.warn(
         `Storefront ${scope}: ${status} ${Array.isArray(message) ? message.join('; ') : message}`,
@@ -531,11 +633,11 @@ export class StorefrontService implements OnModuleDestroy {
     );
 
     if (!res.headersSent) {
-      res.status(500).json({ message: 'Внутрішня помилка магазину' });
+      res.status(500).json({ message: 'Р’РЅСѓС‚СЂС–С€РЅСЏ РїРѕРјРёР»РєР° РјР°РіР°Р·РёРЅСѓ' });
     }
   }
 
-  /** Простий ліміт запитів на IP — захист від випадкового флуду. */
+  /** РџСЂРѕСЃС‚РёР№ Р»С–РјС–С‚ Р·Р°РїРёС‚С–РІ РЅР° IP вЂ” Р·Р°С…РёСЃС‚ РІС–Рґ РІРёРїР°РґРєРѕРІРѕРіРѕ С„Р»СѓРґСѓ. */
   private limit(limit: number, windowMs: number) {
     const buckets = new Map<string, { count: number; resetAt: number }>();
 
@@ -555,7 +657,7 @@ export class StorefrontService implements OnModuleDestroy {
       if (bucket.count > limit) {
         res
           .status(429)
-          .json({ message: 'Забагато запитів. Спробуйте за хвилину.' });
+          .json({ message: 'Р—Р°Р±Р°РіР°С‚Рѕ Р·Р°РїРёС‚С–РІ. РЎРїСЂРѕР±СѓР№С‚Рµ Р·Р° С…РІРёР»РёРЅСѓ.' });
         return;
       }
 
@@ -575,7 +677,7 @@ export class StorefrontService implements OnModuleDestroy {
 function firstError(errors: ValidationError[]): string {
   for (const error of errors) {
     if (error.constraints) {
-      return Object.values(error.constraints)[0] ?? 'Некоректні дані';
+      return Object.values(error.constraints)[0] ?? 'РќРµРєРѕСЂРµРєС‚РЅС– РґР°РЅС–';
     }
 
     if (error.children?.length) {
@@ -587,5 +689,5 @@ function firstError(errors: ValidationError[]): string {
     }
   }
 
-  return 'Некоректні дані замовлення';
+  return 'РќРµРєРѕСЂРµРєС‚РЅС– РґР°РЅС– Р·Р°РјРѕРІР»РµРЅРЅСЏ';
 }

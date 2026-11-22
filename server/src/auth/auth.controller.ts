@@ -38,6 +38,11 @@ const REFRESH_COOKIE_OPTIONS = {
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  // ── Реєстрація B2B (дропшипер / постачальник) ────────────
+  // Покупці реєструються лише через storefront-посилання
+  // (Express-сервер у магазині): /s/<slug>/<token>/api/auth/register.
+  // CreateUserDto приймає тільки B2B-ролі, тож випадковий customer
+  // відсікається ще на валідації — без створення «сирітського» акаунта.
   @Public()
   @Post('register')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })

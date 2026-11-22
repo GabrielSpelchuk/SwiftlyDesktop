@@ -42,6 +42,7 @@ export function renderStorefrontPage(): string {
   p.desc{margin:0;color:var(--muted);font-size:14px;max-width:60ch}
   .meta{margin-top:12px;font-size:11px;color:#6b6660;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
   .dot{width:6px;height:6px;border-radius:50%;background:var(--success);display:inline-block}
+  .reg-link{color:var(--accent);font-size:11.5px;text-decoration:underline;text-underline-offset:2px}
 
   .chips{display:flex;gap:8px;overflow-x:auto;padding:16px 0 6px;scrollbar-width:none}
   .chips::-webkit-scrollbar{display:none}
@@ -147,6 +148,7 @@ export function renderStorefrontPage(): string {
   .toast.show{opacity:1;transform:translate(-50%,0)}
 
   .error{background:rgba(224,80,58,.12);border:1px solid rgba(224,80,58,.4);color:#ffb3a7;border-radius:10px;padding:10px 12px;font-size:12.5px;margin-top:6px}
+  .success-msg{background:rgba(76,175,125,.12);border:1px solid rgba(76,175,125,.4);color:#8fd6b4;border-radius:10px;padding:10px 12px;font-size:12.5px;margin-top:6px}
   .powered{padding:26px 0 8px;text-align:center;color:#4b4741;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase}
 </style>
 </head>
@@ -155,7 +157,10 @@ export function renderStorefrontPage(): string {
   <div class="brand"><span class="mark">▲</span> Swiftly · вітрина магазину</div>
   <h1 class="store" id="storeName">Завантаження…</h1>
   <p class="desc" id="storeDesc"></p>
-  <div class="meta"><span class="dot"></span> Онлайн-замовлення · без реєстрації</div>
+  <div class="meta">
+    <span class="dot"></span> Онлайн-замовлення · акаунт не обов’язковий
+    <a class="reg-link" id="registerLink" href="#">Створити акаунт</a>
+  </div>
 </header>
 
 <main class="wrap">
@@ -244,8 +249,13 @@ export function renderStorefrontPage(): string {
     sheet: document.getElementById('sheet'),
     panelBody: document.getElementById('panelBody'),
     panelTitle: document.getElementById('panelTitle'),
+    registerLink: document.getElementById('registerLink'),
     toast: document.getElementById('toast')
   };
+
+  if (el.registerLink) {
+    el.registerLink.href = BASE + '/register';
+  }
 
   function money(value) {
     return '₴ ' + Number(value || 0).toLocaleString('uk-UA', {

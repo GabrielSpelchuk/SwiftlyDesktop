@@ -1,6 +1,8 @@
 import { api } from './axios';
 
 // ── Auth ──────────────────────────────────────────────
+// Реєстрація: клієнтська через storefront-посилання прихована, B2B
+// (дропшипер / постачальник) — через головний API.
 export const authApi = {
   register: (data) => api.post('/auth/register', data),
   activate: (token) => api.get(`/auth/activate/${token}`),

@@ -45,7 +45,7 @@ export function LoginPage() {
           <div className="auth-forgot"><Link to="/forgot-password">Забули пароль?</Link></div>
           <Button type="submit" fullWidth size="lg" loading={loading}>Увійти</Button>
         </form>
-        <div className="auth-link">Немає акаунту? <Link to="/register">Зареєструватись</Link></div>
+        <div className="auth-link">Немає акаунту? Зверніться до дропшипера за посиланням на вітрину.</div>
       </div>
     </div>
   );

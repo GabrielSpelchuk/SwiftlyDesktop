@@ -17,6 +17,8 @@ import { ORDER_STATUS } from '../utils/orderStatus';
 import { Roles } from '../utils/roles';
 import { MailService } from '../mail/mail.service';
 import { StoresService } from '../stores/stores.service';
+import { StoreProductsService } from '../store-products/store-products.service';
+import { OwnProductsService } from '../own-products/own-products.service';
 import {
   DEFAULT_MARKUP_PERCENT,
   normalizeMarkup,
@@ -37,6 +39,8 @@ export class OrdersService {
     private readonly usersRepository: Repository<User>,
     private readonly mailService: MailService,
     private readonly storesService: StoresService,
+    private readonly storeProductsService: StoreProductsService,
+    private readonly ownProductsService: OwnProductsService,
   ) {}
 
   async create(
@@ -132,24 +136,89 @@ export class OrdersService {
       const suppliers = new Set<string>();
 
       for (const item of items) {
+        // Товар може бути з Product (постачальник) або OwnProduct (власний товар дропшипера)
         const product = productMap.get(item.productId);
+        let isOwnProduct = false;
+        let ownProduct: import('../own-products/entities/own-product.entity').OwnProduct | null = null;
+        let wholesale = 0;
+        let retail = 0;
+        let productName = '';
+        let productSupplierId: string | null = null;
 
-        if (!product || !product.isActive) {
+        if (product) {
+          // Звичайний товар постачальника
+          if (!product.isActive) {
+            throw new BadRequestException('Товар недоступний для замовлення');
+          }
+          wholesale = Number(product.wholesalePrice);
+          productName = product.name;
+          productSupplierId = product.supplierId;
+        } else if (store) {
+          // Спроба знайти як OwnProduct
+          ownProduct = await this.ownProductsService.findActiveForStore(store.id).then(
+            (ops) => ops.find((op) => op.id === item.productId) ?? null,
+          );
+          if (ownProduct) {
+            isOwnProduct = true;
+            wholesale = Number(ownProduct.retailPrice); // для власних товарів wholesale = retail (прибуток дропшипера)
+            productName = ownProduct.name;
+            productSupplierId = null;
+          }
+        }
+
+        if (!product && !ownProduct) {
           throw new BadRequestException('Товар недоступний для замовлення');
         }
 
-        if (product.stock < item.quantity) {
-          throw new BadRequestException(
-            `Недостатньо товару «${product.name}» на складі`,
-          );
+        // Перевірка залишків: для B2C (магазин) — віртуальний stock / own stock
+        if (!isWholesalePurchase && store) {
+          let available = false;
+          let stock = 0;
+          if (isOwnProduct && ownProduct) {
+            const check = await this.ownProductsService.checkAvailability(
+              store.id,
+              item.productId,
+              item.quantity,
+            );
+            available = check.available;
+            stock = check.stock;
+          } else {
+            const check = await this.storeProductsService.checkAvailability(
+              store.id,
+              item.productId,
+              item.quantity,
+            );
+            available = check.available;
+            stock = check.virtualStock;
+          }
+          if (!available) {
+            throw new BadRequestException(
+              `Недостатньо товару «${productName}» у магазині (доступно: ${stock})`,
+            );
+          }
+        } else if (isWholesalePurchase) {
+          // B2B — перевіряємо глобальний склад постачальника (тільки для Product)
+          if (product && product.stock < item.quantity) {
+            throw new BadRequestException(
+              `Недостатньо товару «${productName}» на складі постачальника`,
+            );
+          }
         }
 
-        suppliers.add(product.supplierId);
+        if (productSupplierId) {
+          suppliers.add(productSupplierId);
+        }
 
-        const wholesale = Number(product.wholesalePrice);
-        const retail = isWholesalePurchase
-          ? wholesale
-          : resolveRetailPriceFor(wholesale, markupPercent, markupRules);
+        // Розрахунок цін
+        if (isOwnProduct) {
+          // Власний товар: ціна = retailPrice (дропшипер отримує весь прибуток)
+          retail = Number(ownProduct!.retailPrice);
+          // Для власних товарів wholesale = retail (прибуток іде повністю дропшиперу)
+        } else {
+          retail = isWholesalePurchase
+            ? wholesale
+            : resolveRetailPriceFor(wholesale, markupPercent, markupRules);
+        }
 
         totalWholesale += wholesale * item.quantity;
         totalRetail += retail * item.quantity;
@@ -210,7 +279,8 @@ export class OrdersService {
 
       await manager.insert(OrderItem, itemsWithOrder);
 
-      await this.decrementStock(manager, items);
+      // Зменшуємо залишки: глобальні для B2B, віртуальні для B2C
+      await this.decrementStock(manager, items, store?.id, isWholesalePurchase);
 
       if (source === ORDER_SOURCE.B2C && store && profit > 0) {
         await manager.increment(
@@ -296,20 +366,51 @@ export class OrdersService {
   private async decrementStock(
     manager: EntityManager,
     items: CreateOrderDto['items'],
+    storeId: string | undefined,
+    isWholesalePurchase: boolean,
   ): Promise<void> {
     for (const item of items) {
-      const result = await manager
-        .createQueryBuilder()
-        .update(Product)
-        .set({ stock: () => `stock - ${Number(item.quantity)}` })
-        .where('id = :id', { id: item.productId })
-        .andWhere('stock >= :quantity', { quantity: item.quantity })
-        .execute();
+      if (isWholesalePurchase) {
+        // B2B — зменшуємо глобальний склад постачальника
+        const result = await manager
+          .createQueryBuilder()
+          .update(Product)
+          .set({ stock: () => `stock - ${Number(item.quantity)}` })
+          .where('id = :id', { id: item.productId })
+          .andWhere('stock >= :quantity', { quantity: item.quantity })
+          .execute();
 
-      if (!result.affected) {
-        throw new BadRequestException(
-          'Недостатньо товару на складі. Оновіть кошик і спробуйте ще раз.',
-        );
+        if (!result.affected) {
+          throw new BadRequestException(
+            'Недостатньо товару на складі. Оновіть кошик і спробуйте ще раз.',
+          );
+        }
+      } else if (storeId) {
+        // B2C — спочатку пробуємо зменшити StoreProduct (товари постачальників)
+        // Потім пробуємо OwnProduct (власні товари дропшипера)
+        let decremented = false;
+
+        // Спроба 1: StoreProduct
+        const spResult = await this.storeProductsService.decrementVirtualStock(storeId, [
+          { productId: item.productId, quantity: item.quantity },
+        ]).then(() => true).catch(() => false);
+        if (spResult) {
+          decremented = true;
+        } else {
+          // Спроба 2: OwnProduct
+          const opResult = await this.ownProductsService.decrementStock(storeId, [
+            { productId: item.productId, quantity: item.quantity },
+          ]).then(() => true).catch(() => false);
+          if (opResult) {
+            decremented = true;
+          }
+        }
+
+        if (!decremented) {
+          throw new BadRequestException(
+            'Недостатньо товару в магазині. Оновіть кошик і спробуйте ще раз.',
+          );
+        }
       }
     }
   }

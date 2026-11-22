@@ -18,8 +18,8 @@ export function HomePage() {
               Підключайся до постачальників, управляй замовленнями та відстежуй прибуток — все в одному місці.
             </p>
             <div className="home__hero-actions">
-              <Link to="/register" className="home__cta-primary">Почати безкоштовно</Link>
-              <Link to="/catalog" className="home__cta-secondary">Переглянути каталог →</Link>
+              <Link to="/login" className="home__cta-primary">Війти в панель</Link>
+              <Link to="/register" className="home__cta-secondary">Реєстрація (B2B) →</Link>
             </div>
           </div>
 
@@ -65,9 +65,9 @@ export function HomePage() {
 
       <section className="home__roles container">
         {[
-          { role: 'Постачальник', color: 'var(--info)', desc: 'Додавайте товари, встановлюйте гуртові ціни, обробляйте B2B та B2C замовлення.', link: '/register', cta: 'Стати постачальником' },
-          { role: 'Дропшипер', color: 'var(--accent)', desc: 'Продавайте без складу. Бачте гуртові ціни, керуйте маржею та балансом.', link: '/register', cta: 'Стати дропшипером' },
-          { role: 'Покупець', color: 'var(--success)', desc: 'Зручний каталог, кошик, відстеження замовлень без реєстрації.', link: '/catalog', cta: 'До каталогу' },
+          { role: 'Постачальник', color: 'var(--info)', desc: 'Додавайте товари, встановлюйте гуртові ціни, обробляйте B2B та B2C замовлення.', link: '/register', cta: 'Реєстрація постачальника' },
+          { role: 'Дропшипер', color: 'var(--accent)', desc: 'Продавайте без складу. Бачте гуртові ціни, керуйте маржею та балансом.', link: '/register', cta: 'Реєстрація дропшипера' },
+          { role: 'Покупець', color: 'var(--success)', desc: 'Каталог, кошик та історія замовлень. Акаунт створюється за посиланням магазину.', link: '/catalog', cta: 'До каталогу' },
         ].map((r) => (
           <div key={r.role} className="home__role-card" style={{ '--role-color': r.color }}>
             <div className="home__role-tag">{r.role}</div>

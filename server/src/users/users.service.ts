@@ -10,20 +10,21 @@ import { randomUUID } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { User } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
+import { CreateCustomerDto } from './dto/create-customer.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { Roles } from '../utils/roles';
-import { StoresService } from '../stores/stores.service';
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
-    private readonly storesService: StoresService,
   ) {}
 
   async findByEmail(email: string): Promise<User | null> {
-    return this.usersRepository.findOne({ where: { email } });
+    return this.usersRepository.findOne({
+      where: { email: email.trim().toLowerCase() },
+    });
   }
 
   async findById(id: string): Promise<User | null> {
@@ -68,18 +69,22 @@ export class UsersService {
     return user;
   }
 
+  /**
+   * Публічна реєстрація B2B-акаунта (дропшипер або постачальник).
+   *
+   * Покупців тут свідомо немає: такий акаунт неможливо прив’язати до
+   * конкретного магазину, а мовчазний fallback на перший магазин у БД —
+   * саме та помилка, від якої ми позбуваємося.
+   */
   async register(createUserDto: CreateUserDto): Promise<User> {
-    const {
-      name,
-      email,
-      password,
-      role = Roles.customer,
-      phone,
-      shopUrl,
-      salesChannel,
-      experience,
-      storeSlug,
-    } = createUserDto;
+    const { name, email, password, role, phone, shopUrl, salesChannel, experience } =
+      createUserDto;
+
+    if (role !== Roles.dropshipper && role !== Roles.supplier) {
+      throw new BadRequestException(
+        'Публічна реєстрація доступна лише дропшиперам і постачальникам',
+      );
+    }
 
     const existUser = await this.findByEmail(email);
 
@@ -111,22 +116,51 @@ export class UsersService {
       experience: isDropshipper ? experience?.trim() : null,
     });
 
-    const saved = await this.usersRepository.save(user);
+    return this.usersRepository.save(user);
+  }
 
-    // Покупець завжди обслуговується конкретним магазином дропшипера:
-    // або тим, чий код він ввів, або магазином за замовчуванням.
-    if (saved.role === Roles.customer) {
-      const store =
-        (storeSlug ? await this.storesService.findBySlug(storeSlug.trim()) : null) ??
-        (await this.storesService.getDefault());
-
-      if (store) {
-        saved.storeId = store.id;
-        return this.usersRepository.save(saved);
-      }
+  /**
+   * Реєстрація покупця за посиланням конкретного магазину.
+   *
+   * storeId передає лише storefront-сервер після перевірки slug + token,
+   * тому покупець не може потрапити до чужого або «першого» магазину.
+   */
+  async registerCustomer(
+    dto: CreateCustomerDto,
+    storeId: string,
+  ): Promise<User> {
+    if (!storeId) {
+      throw new BadRequestException('Не визначено магазин для реєстрації');
     }
 
-    return saved;
+    const email = dto.email.trim().toLowerCase();
+    const existUser = await this.findByEmail(email);
+
+    if (existUser) {
+      throw new ConflictException('Email is already registered');
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(dto.password, salt);
+
+    // У десктопі акаунт активний одразу; у веб-версії покупець
+    // отримує лист активації, як і раніше.
+    const autoActivate = process.env.AUTO_ACTIVATE === 'true';
+    const activationToken = autoActivate ? null : randomUUID();
+
+    const user = this.usersRepository.create({
+      name: dto.name.trim(),
+      email,
+      password: hashedPassword,
+      activationToken,
+      role: Roles.customer,
+      isApproved: true,
+      isBlocked: false,
+      phone: dto.phone?.trim() || null,
+      storeId,
+    });
+
+    return this.usersRepository.save(user);
   }
 
   async updateProfile(

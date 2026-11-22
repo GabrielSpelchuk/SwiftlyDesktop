@@ -1,0 +1,215 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, Repository } from 'typeorm';
+import { StoreProduct } from './entities/store-product.entity';
+import { Product } from '../products/entities/product.entity';
+import { Store } from '../stores/entities/store.entity';
+import { Roles } from '../utils/roles';
+import type { AuthUser } from '../common/decorators/current-user.decorator';
+
+export interface AssignProductsDto {
+  productIds: string[];
+  virtualStock?: number;
+  retailPrice?: number; // Опціонально: дропшипер може задати фіксовану роздрібну ціну
+}
+
+export interface UpdateVirtualStockDto {
+  virtualStock: number;
+  retailPrice?: number; // Опціонально: оновити фіксовану ціну
+}
+
+@Injectable()
+export class StoreProductsService {
+  constructor(
+    @InjectRepository(StoreProduct)
+    private readonly storeProductRepo: Repository<StoreProduct>,
+    @InjectRepository(Product)
+    private readonly productRepo: Repository<Product>,
+    @InjectRepository(Store)
+    private readonly storeRepo: Repository<Store>,
+  ) {}
+
+  /** Отримати всі товари, призначені магазину (для каталогу дропшипера/вітрини). */
+  async findAssignedForStore(storeId: string): Promise<StoreProduct[]> {
+    return this.storeProductRepo.find({
+      where: { storeId, isActive: true },
+      relations: { product: { category: true, supplier: true } },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  /** Перевірити, чи товар призначений магазину. */
+  async isAssigned(storeId: string, productId: string): Promise<boolean> {
+    const count = await this.storeProductRepo.count({
+      where: { storeId, productId, isActive: true },
+    });
+    return count > 0;
+  }
+
+  /** Призначити товари магазину (drop-shipper вибирає що продавати). */
+  async assignProducts(
+    storeId: string,
+    dto: AssignProductsDto,
+    user: AuthUser,
+  ): Promise<StoreProduct[]> {
+    const store = await this.storeRepo.findOne({ where: { id: storeId } });
+    if (!store) {
+      throw new NotFoundException('Магазин не знайдено');
+    }
+    if (store.ownerId !== user.id) {
+      throw new BadRequestException('Це не ваш магазин');
+    }
+
+    if (!dto.productIds?.length) {
+      throw new BadRequestException('Список товарів порожній');
+    }
+
+    const products = await this.productRepo.find({
+      where: { id: In(dto.productIds), isActive: true },
+    });
+
+    if (products.length !== dto.productIds.length) {
+      throw new NotFoundException('Деякі товари не знайдено або неактивні');
+    }
+
+    const results: StoreProduct[] = [];
+
+    for (const product of products) {
+      let link = await this.storeProductRepo.findOne({
+        where: { storeId, productId: product.id },
+      });
+
+      if (link) {
+        link.isActive = true;
+        link.virtualStock = dto.virtualStock ?? link.virtualStock;
+        if (dto.retailPrice !== undefined) {
+          link.retailPrice = dto.retailPrice;
+        }
+      } else {
+        link = this.storeProductRepo.create({
+          storeId,
+          productId: product.id,
+          virtualStock: dto.virtualStock ?? 0,
+          retailPrice: dto.retailPrice ?? null,
+          isActive: true,
+        });
+      }
+      results.push(await this.storeProductRepo.save(link));
+    }
+
+    return results;
+  }
+
+  /** Оновити віртуальний залишок та/або фіксовану роздрібну ціну товару у магазині. */
+  async updateVirtualStock(
+    storeId: string,
+    productId: string,
+    dto: UpdateVirtualStockDto,
+    user: AuthUser,
+  ): Promise<StoreProduct> {
+    const store = await this.storeRepo.findOne({ where: { id: storeId } });
+    if (!store || store.ownerId !== user.id) {
+      throw new BadRequestException('Це не ваш магазин');
+    }
+
+    const link = await this.storeProductRepo.findOne({
+      where: { storeId, productId, isActive: true },
+    });
+
+    if (!link) {
+      throw new NotFoundException('Товар не призначено цьому магазину');
+    }
+
+    link.virtualStock = Math.max(0, dto.virtualStock);
+    if (dto.retailPrice !== undefined) {
+      link.retailPrice = dto.retailPrice;
+    }
+    return this.storeProductRepo.save(link);
+  }
+
+  /** Приховати товар у магазині (м'яке видалення зв'язку). */
+  async unassignProduct(
+    storeId: string,
+    productId: string,
+    user: AuthUser,
+  ): Promise<void> {
+    const store = await this.storeRepo.findOne({ where: { id: storeId } });
+    if (!store || store.ownerId !== user.id) {
+      throw new BadRequestException('Це не ваш магазин');
+    }
+
+    const link = await this.storeProductRepo.findOne({
+      where: { storeId, productId, isActive: true },
+    });
+
+    if (!link) {
+      throw new NotFoundException('Товар не призначено цьому магазину');
+    }
+
+    link.isActive = false;
+    await this.storeProductRepo.save(link);
+  }
+
+  /** Отримати доступні для призначення товари (активні, яких ще немає в магазині). */
+  async getAvailableForAssignment(storeId: string): Promise<Product[]> {
+    const assignedIds = await this.storeProductRepo
+      .createQueryBuilder('sp')
+      .select('sp.productId')
+      .where('sp.storeId = :storeId', { storeId })
+      .andWhere('sp.isActive = true')
+      .getRawMany();
+
+    const assignedIdSet = new Set(assignedIds.map((r) => r.productId));
+
+    const allProducts = await this.productRepo.find({
+      where: { isActive: true },
+      relations: { category: true, supplier: true },
+      order: { createdAt: 'DESC' },
+    });
+
+    return allProducts.filter((p) => !assignedIdSet.has(p.id));
+  }
+
+  /** Перевірити наявність товару для замовлення (віртуальний stock). */
+  async checkAvailability(
+    storeId: string,
+    productId: string,
+    quantity: number,
+  ): Promise<{ available: boolean; virtualStock: number }> {
+    const link = await this.storeProductRepo.findOne({
+      where: { storeId, productId, isActive: true },
+    });
+
+    if (!link) {
+      return { available: false, virtualStock: 0 };
+    }
+
+    return {
+      available: link.virtualStock >= quantity,
+      virtualStock: link.virtualStock,
+    };
+  }
+
+  /** Зменшити віртуальний залишок при замовленні. */
+  async decrementVirtualStock(
+    storeId: string,
+    items: Array<{ productId: string; quantity: number }>,
+  ): Promise<void> {
+    for (const item of items) {
+      await this.storeProductRepo
+        .createQueryBuilder()
+        .update(StoreProduct)
+        .set({
+          virtualStock: () =>
+            `CASE WHEN virtual_stock >= ${item.quantity} THEN virtual_stock - ${item.quantity} ELSE 0 END`,
+        })
+        .where('storeId = :storeId', { storeId })
+        .andWhere('productId = :productId', { productId: item.productId })
+        .execute();
+    }
+  }
+}

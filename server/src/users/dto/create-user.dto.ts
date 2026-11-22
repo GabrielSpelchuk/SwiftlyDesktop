@@ -8,11 +8,14 @@ import {
 } from 'class-validator';
 import { Roles } from '../../utils/roles';
 
-const SELF_REGISTERABLE_ROLES = [
-  Roles.customer,
-  Roles.supplier,
-  Roles.dropshipper,
-];
+/**
+ * Ролі, які можна створити через публічну реєстрацію.
+ *
+ * Покупці сюди не входять: вони реєструються лише за посиланням
+ * конкретного магазину дропшипера, щоб акаунт одразу був прив’язаний
+ * до правильного store_id.
+ */
+const SELF_REGISTERABLE_ROLES = [Roles.supplier, Roles.dropshipper];
 
 export class CreateUserDto {
   @IsString({ message: 'Name must be a string' })
@@ -27,9 +30,10 @@ export class CreateUserDto {
   @MinLength(6, { message: 'Password must be at least 6 characters long' })
   password!: string;
 
-  @IsOptional()
-  @IsIn(SELF_REGISTERABLE_ROLES, { message: 'Incorrect role' })
-  role?: Roles;
+  @IsIn(SELF_REGISTERABLE_ROLES, {
+    message: 'Публічна реєстрація доступна лише дропшиперам і постачальникам',
+  })
+  role!: Roles;
 
   @IsOptional()
   @IsString()
@@ -50,10 +54,4 @@ export class CreateUserDto {
   @IsString()
   @MaxLength(2000)
   experience?: string;
-
-  /** Код магазину, до якого приєднується покупець (необов'язково). */
-  @IsOptional()
-  @IsString()
-  @MaxLength(80)
-  storeSlug?: string;
 }

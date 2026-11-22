@@ -111,8 +111,10 @@ export class AdminService {
       user.experience = null;
       user.isApproved = true;
       user.isBlocked = false;
-      // Відхилений дропшипер стає покупцем — прив'язуємо до магазину.
-      user.storeId = await this.storesService.getDefaultId();
+      // Відхилений дропшипер стає покупцем без магазину. Прив'язувати
+      // його до «першого» магазину не можна: покупець має приєднатися
+      // лише через реєстраційне посилання конкретного магазину.
+      user.storeId = null;
     } else {
       throw new BadRequestException('Incorrect review status');
     }

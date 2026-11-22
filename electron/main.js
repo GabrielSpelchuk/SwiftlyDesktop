@@ -891,11 +891,42 @@ async function runSmokeTest(healthUrl, appUrl) {
         storefrontAction: [...document.querySelectorAll('.storefront-card button')]
           .map((node) => node.textContent.trim())
           .find((text) => /вітрину/i.test(text)) ?? null,
+        registrationCard: Boolean(document.querySelector('.store-code--link')),
         markupStat: [...document.querySelectorAll('.stat-card')]
           .find((node) => node.textContent.includes('Базова націнка'))
           ?.querySelector('.stat-card__value')?.textContent.trim() ?? null,
       }))()`,
       (state) => state.page && state.rulesEditor && state.storefrontCard,
+    );
+
+    // Відкриваємо вітрину з UI: саме після цього має з'явитися посилання
+    // для реєстрації покупців, прив'язане до цього магазину.
+    const storefrontClick = await script(`(() => {
+      const button = [...document.querySelectorAll('.storefront-card button')]
+        .find((node) => node.textContent.includes('Відкрити вітрину'));
+
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+
+    if (!storefrontClick) {
+      throw new Error('Cannot open storefront from store settings');
+    }
+
+    const registrationCard = await poll(
+      `(() => ({
+        badge: document.querySelector('.storefront-badge')?.textContent.trim() ?? null,
+        link: document.querySelector('.store-code--link')?.textContent.trim() ?? null,
+        linkButton: [...document.querySelectorAll('.store-card--muted button')]
+          .some((node) => node.textContent.includes('реєстрації')),
+        hint: document.querySelector('.store-card--muted .store-page__hint')
+          ?.textContent.trim() ?? null,
+      }))()`,
+      (state) =>
+        state.badge === 'Відкрита' &&
+        Boolean(state.link && state.link.includes('/register')) &&
+        state.linkButton,
     );
 
     const storeShot = await shot('smoke-store.png');
@@ -1013,6 +1044,7 @@ async function runSmokeTest(healthUrl, appUrl) {
         importPage,
         importPreview,
         storePage,
+        registrationCard,
         orderInfo,
         invoicePage,
         deliveryPage,
@@ -1053,6 +1085,9 @@ async function runSmokeTest(healthUrl, appUrl) {
       !storePage.rulesEditor ||
       !storePage.storefrontCard ||
       !storePage.storefrontAction ||
+      registrationCard.badge !== 'Відкрита' ||
+      !registrationCard.link?.includes('/register') ||
+      !registrationCard.linkButton ||
       !invoicePage.bridge ||
       !invoicePage.invoiceButton ||
       !deliveryPage.picker ||

@@ -51,7 +51,7 @@ export class StoresService {
     return this.storesRepository.findOne({ where: { id } });
   }
 
-  /** Магазин «за замовчуванням» — для гостей і покупців без прив'язки. */
+  /** Магазин «за замовчуванням» — лише для гостей і B2B-прев'ю цін. */
   getDefault(): Promise<Store | null> {
     return this.storesRepository.findOne({
       where: { isActive: true },
@@ -66,7 +66,7 @@ export class StoresService {
 
   /**
    * Який магазин застосовується до ціни для конкретного відвідувача:
-   *   покупець     → свій магазин (або магазин за замовчуванням);
+   *   покупець     → лише свій магазин (без fallback на «перший»);
    *   дропшипер    → власний магазин;
    *   гість        → магазин за замовчуванням;
    *   постачальник → магазин за замовчуванням (лише для прев'ю ціни).
@@ -86,15 +86,15 @@ export class StoresService {
         select: { id: true, storeId: true },
       });
 
-      if (row?.storeId) {
-        const store = await this.getById(row.storeId);
-
-        if (store?.isActive) {
-          return store;
-        }
+      if (!row?.storeId) {
+        // Покупець без прив'язки не має бачити чужий магазин: краще
+        // явна помилка, ніж мовчазний перехід у перший магазин із БД.
+        return null;
       }
 
-      return this.getDefault();
+      const store = await this.getById(row.storeId);
+
+      return store?.isActive ? store : null;
     }
 
     return this.getDefault();
@@ -330,7 +330,11 @@ export class StoresService {
   /**
    * Самовідновлення схеми на старому файлі БД (до появи магазинів):
    *  1. кожному схваленому дропшиперу — магазин;
-   *  2. покупцям без прив'язки — магазин за замовчуванням.
+   *  2. історичним замовленням — атрибуція магазину.
+   *
+   * Покупців без store_id тут свідомо НЕ прив'язуємо: саме це раніше
+   * «кидало» нових клієнтів у перший магазин із БД. Прив'язка покупця
+   * тепер відбувається лише під час реєстрації за посиланням магазину.
    */
   async ensureSetup(): Promise<{
     created: number;
@@ -354,24 +358,9 @@ export class StoresService {
     }
 
     const defaultStore = await this.getDefault();
-    let assigned = 0;
 
-    if (defaultStore) {
-      const result = await this.usersRepository
-        .createQueryBuilder()
-        .update(User)
-        .set({ storeId: defaultStore.id })
-        .where('role = :role', { role: Roles.customer })
-        .andWhere('store_id IS NULL')
-        .execute();
-
-      assigned = result.affected ?? 0;
-    }
-
-    if (created || assigned) {
-      this.logger.log(
-        `Stores: created ${created}, assigned customers ${assigned}`,
-      );
+    if (created) {
+      this.logger.log(`Stores: created ${created} for approved dropshippers`);
     }
 
     // Історичні замовлення (створені до появи магазинів) не мають
@@ -418,6 +407,6 @@ export class StoresService {
       this.logger.log(`Orders: backfilled store attribution ${backfilled}`);
     }
 
-    return { created, assigned, backfilled };
+    return { created, assigned: 0, backfilled };
   }
 }

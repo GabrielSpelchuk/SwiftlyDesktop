@@ -60,8 +60,7 @@ export function ActivatePage() {
           <div className="activate-state">
             <div className="activate-icon activate-icon--error">✕</div>
             <h2>Невірне посилання</h2>
-            <p>Токен активації недійсний. Зареєструйтесь ще раз.</p>
-            <Link to="/register" className="activate-btn">Зареєструватись →</Link>
+            <p>Токен активації недійсний. Зверніться до дропшипера.</p>
           </div>
         )}
       </div>

@@ -173,6 +173,17 @@ export function StoreSettingsPage() {
     }
   };
 
+  const copyRegistrationLink = async () => {
+    if (!storefront?.registrationUrl) return;
+
+    try {
+      await navigator.clipboard.writeText(storefront.registrationUrl);
+      toast.success('Посилання для реєстрації скопійовано');
+    } catch {
+      toast.error('Не вдалося скопіювати посилання');
+    }
+  };
+
   if (loading) return <Spinner />;
 
   if (!store) {
@@ -384,12 +395,38 @@ export function StoreSettingsPage() {
         </form>
 
         <div className="store-card store-card--muted">
-          <div className="store-card__title">Код магазину</div>
-          <p className="store-page__hint">
-            Покупець вводить цей код під час реєстрації — і автоматично
-            приєднується до вашого магазину.
-          </p>
-          <code className="store-code">{store.slug}</code>
+          <div className="store-card__title">Реєстрація покупців</div>
+
+          {storefront?.registrationUrl ? (
+            <>
+              <p className="store-page__hint">
+                Надішліть покупцю це посилання. Створений акаунт автоматично
+                прив’яжеться саме до вашого магазину — інший магазин обрати
+                неможливо.
+              </p>
+              <code className="store-code store-code--link">
+                {storefront.registrationUrl}
+              </code>
+              <Button variant="secondary" onClick={copyRegistrationLink}>
+                Копіювати посилання реєстрації
+              </Button>
+            </>
+          ) : (
+            <>
+              <p className="store-page__hint">
+                Посилання для реєстрації покупців з’являється після відкриття
+                вітрини. Покупці реєструються лише за ним — випадково
+                приєднатися до першого магазину в базі неможливо.
+              </p>
+              <Button
+                variant="secondary"
+                loading={storefrontBusy}
+                onClick={() => toggleStorefront(true)}
+              >
+                Відкрити вітрину
+              </Button>
+            </>
+          )}
 
           <div className="store-card__divider" />
 

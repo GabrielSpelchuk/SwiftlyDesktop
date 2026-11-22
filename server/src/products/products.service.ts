@@ -7,6 +7,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import {
   Between,
   FindOptionsWhere,
+  In,
   LessThanOrEqual,
   Like,
   MoreThanOrEqual,
@@ -19,6 +20,8 @@ import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { GetProductQueryDto } from './dto/get-product-query.dto';
 import { StoresService } from '../stores/stores.service';
+import { StoreProductsService } from '../store-products/store-products.service';
+import { OwnProductsService } from '../own-products/own-products.service';
 import { Roles } from '../utils/roles';
 import {
   DEFAULT_MARKUP_PERCENT,
@@ -52,9 +55,11 @@ export class ProductsService {
     @InjectRepository(CartItem)
     private readonly cartItemsRepository: Repository<CartItem>,
     private readonly storesService: StoresService,
+    private readonly storeProductsService: StoreProductsService,
+    private readonly ownProductsService: OwnProductsService,
   ) {}
 
-  async viewerFor(user?: AuthUser): Promise<ProductViewer> {
+  async viewerFor(user?: AuthUser): Promise<ProductViewer & { storeId?: string }> {
     const role = user?.role;
     // Нова заявка дропшипера до схвалення адміністратором бачить лише
     // роздрібні ціни, як звичайний покупець.
@@ -77,13 +82,14 @@ export class ProductsService {
       canSeeSupplier: canSeeWholesale,
       markupPercent,
       markupRules: store?.markupRules ?? null,
+      storeId: store?.id,
     };
   }
 
-  private toView(product: Product, viewer: ProductViewer): ProductView {
+  private toView(product: Product, viewer: ProductViewer, overrideRetailPrice?: number): ProductView {
     const view: ProductView = {
       ...product,
-      retailPrice: resolveRetailPriceFor(
+      retailPrice: overrideRetailPrice ?? resolveRetailPriceFor(
         product.wholesalePrice,
         viewer.markupPercent,
         viewer.markupRules,
@@ -97,6 +103,35 @@ export class ProductsService {
     if (!viewer.canSeeSupplier) {
       delete (view as Partial<Product>).supplier;
     }
+
+    return view;
+  }
+
+  private toOwnProductView(ownProduct: import('../own-products/entities/own-product.entity').OwnProduct, viewer: ProductViewer): ProductView {
+    // Власні товари не мають wholesalePrice/суплайера — показуємо тільки retailPrice
+    // wholesalePrice ставимо = retailPrice (прибуток дропшипера = повна ціна)
+    // supplierId ставимо порожній рядок (Product вимагає string)
+    // supplier: фіктивний об'єкт (Product вимагає User)
+    const dummySupplier = { id: '', email: '', name: 'Own Product' } as any;
+    const view: ProductView = {
+      id: ownProduct.id,
+      name: ownProduct.name,
+      description: ownProduct.description,
+      retailPrice: ownProduct.retailPrice,
+      wholesalePrice: ownProduct.retailPrice,
+      supplier: dummySupplier,
+      supplierId: '',
+      categoryId: ownProduct.categoryId,
+      images: ownProduct.images,
+      sku: ownProduct.sku,
+      stock: ownProduct.stock,
+      isActive: ownProduct.isActive,
+      createdAt: ownProduct.createdAt,
+      updatedAt: ownProduct.updatedAt,
+      category: ownProduct.category,
+      orderItems: [],
+      cartItems: [],
+    } as ProductView;
 
     return view;
   }
@@ -122,10 +157,36 @@ export class ProductsService {
     return this.toView(saved, viewer);
   }
 
-  async findAll(query: GetProductQueryDto, viewer: ProductViewer) {
+  async findAll(query: GetProductQueryDto, viewer: ProductViewer & { storeId?: string }) {
     const { categoryId, minPrice, maxPrice, search, limit, page } = query;
 
     const where: FindOptionsWhere<Product> = { isActive: true };
+
+    // Якщо це дропшипер з магазином — показуємо лише призначені товари постачальників
+    let assignedLinks: import('../store-products/entities/store-product.entity').StoreProduct[] = [];
+    let assignedIds: string[] = [];
+    let ownProducts: import('../own-products/entities/own-product.entity').OwnProduct[] = [];
+
+    if (viewer.storeId) {
+      assignedLinks = await this.storeProductsService.findAssignedForStore(viewer.storeId);
+      assignedIds = assignedLinks.map((l) => l.productId);
+
+      // Власні товари дропшипера
+      ownProducts = await this.ownProductsService.findActiveForStore(viewer.storeId);
+
+      if (assignedIds.length === 0 && ownProducts.length === 0) {
+        // Магазин порожній — повертаємо пустий результат
+        return {
+          products: [],
+          total: 0,
+          page,
+          limit,
+          totalPages: 0,
+        };
+      }
+
+      where.id = In(assignedIds);
+    }
 
     if (categoryId) {
       where.categoryId = categoryId;
@@ -169,33 +230,45 @@ export class ProductsService {
       skip: filterInMemory ? undefined : (page - 1) * limit,
     });
 
-    let products = rows.map((product) => this.toView(product, viewer));
+    // Мапа retailPrice з StoreProduct (якщо дропшипер задав фіксовану ціну)
+    const retailPriceMap = new Map<string, number>();
+    for (const link of assignedLinks) {
+      if (link.retailPrice !== null) {
+        retailPriceMap.set(link.productId, Number(link.retailPrice));
+      }
+    }
 
+    let products = rows.map((product) => this.toView(product, viewer, retailPriceMap.get(product.id)));
+
+    // Додаємо власні товари
+    if (viewer.storeId) {
+      for (const own of ownProducts) {
+        // Фільтр категорії
+        if (categoryId && own.categoryId !== categoryId) continue;
+        // Фільтр пошуку
+        if (search && !own.name.toLowerCase().includes(search.toLowerCase())) continue;
+        products.push(this.toOwnProductView(own, viewer));
+      }
+    }
+
+    // Фільтр ціни в пам'яті (для обох типів товарів)
     if (filterInMemory) {
       products = products.filter(
         (product) =>
           (!hasMin || product.retailPrice >= (minPrice as number)) &&
           (!hasMax || product.retailPrice <= (maxPrice as number)),
       );
-
-      const filteredTotal = products.length;
-      const start = (page - 1) * limit;
-
-      return {
-        products: products.slice(start, start + limit),
-        total: filteredTotal,
-        page,
-        limit,
-        totalPages: Math.ceil(filteredTotal / limit),
-      };
     }
 
+    const filteredTotal = products.length;
+    const start = (page - 1) * limit;
+
     return {
-      products,
-      total,
+      products: products.slice(start, start + limit),
+      total: filteredTotal,
       page,
       limit,
-      totalPages: Math.ceil(total / limit),
+      totalPages: Math.ceil(filteredTotal / limit),
     };
   }
 

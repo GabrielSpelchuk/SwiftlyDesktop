@@ -28,7 +28,9 @@ export function Navbar() {
         </Link>
 
         <div className="navbar__links">
-          <Link to="/catalog" className={`navbar__link ${location.pathname.startsWith('/catalog') ? 'navbar__link--active' : ''}`}>Каталог</Link>
+          {isLoggedIn && (
+            <Link to="/catalog" className={`navbar__link ${location.pathname.startsWith('/catalog') ? 'navbar__link--active' : ''}`}>Каталог</Link>
+          )}
 
           {/*
             Рівно одна вкладка "Панель" на роль.
@@ -81,7 +83,8 @@ export function Navbar() {
           ) : (
             <div className="navbar__auth">
               <Link to="/login" className="navbar__link">Увійти</Link>
-              <Link to="/register" className="navbar__btn">Реєстрація</Link>
+              <Link to="/register" className="navbar__link navbar__link--primary">Стати дропшипером</Link>
+              <Link to="/register?role=supplier" className="navbar__link navbar__link--secondary">Стати постачальником</Link>
             </div>
           )}
         </div>
