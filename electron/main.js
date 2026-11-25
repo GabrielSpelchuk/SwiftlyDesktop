@@ -4,11 +4,13 @@
  * Swiftly Desktop — Electron main process.
  *
  * Архітектура:
- *   1. У директорії даних застосунку (userData) створюється файл SQLite.
+ *   1. NestJS API працює з PostgreSQL. Параметри підключення зберігаються
+ *      у config.json у директорії даних застосунку.
  *   2. У цьому ж процесі піднімається вбудований NestJS API + роздача
  *      зібраного React-застосунку (server/dist/main.js).
- *   3. Вікно відкриває http://127.0.0.1:<port> — тобто все працює офлайн,
- *      без Postgres, без зовнішнього сервера й без браузерної оболонки.
+ *   3. Вікно відкриває http://127.0.0.1:<port> — без зовнішнього сервера
+ *      й без браузерної оболонки. PostgreSQL має бути запущений локально
+ *      (для розробки — docker-compose up -d postgres).
  */
 
 const {
@@ -108,6 +110,28 @@ function loadConfig() {
   config.window ||= { width: 1360, height: 860 };
   config.port ||= DEFAULT_PORT;
 
+  // PostgreSQL. Порт 5433 — щоб не конфліктувати з локальним PostgreSQL,
+  // який на Windows часто вже слухає 5432.
+  config.database ||= {
+    host: 'localhost',
+    port: 5433,
+    username: 'swiftly',
+    password: 'swiftly',
+    database: 'swiftly',
+    ssl: false,
+    poolSize: 10,
+  };
+
+  // Змінні середовища мають пріоритет над config.json — це зручно
+  // для CI, smoke-тестів і підключення до хмарної бази.
+  if (process.env.DB_HOST) config.database.host = process.env.DB_HOST;
+  if (process.env.DB_PORT) config.database.port = Number(process.env.DB_PORT);
+  if (process.env.DB_USERNAME) config.database.username = process.env.DB_USERNAME;
+  if (process.env.DB_PASSWORD) config.database.password = process.env.DB_PASSWORD;
+  if (process.env.DB_DATABASE) config.database.database = process.env.DB_DATABASE;
+  if (process.env.DB_SSL) config.database.ssl = process.env.DB_SSL === 'true';
+  if (process.env.DB_POOL_SIZE) config.database.poolSize = Number(process.env.DB_POOL_SIZE);
+
   // SMTP налаштування (опціонально)
   config.smtp ||= {
     enabled: false,
@@ -178,7 +202,16 @@ function configureEnvironment(port, config) {
   env.CLIENT_HOST = `http://127.0.0.1:${port}`;
   env.APP_URL = `http://127.0.0.1:${port}`;
 
-  env.DB_PATH = path.join(userDataDir, 'data', 'swiftly.sqlite');
+  const db = config.database || {};
+  env.DB_TYPE = 'postgres';
+  env.DB_HOST = db.host || 'localhost';
+  env.DB_PORT = String(db.port || 5433);
+  env.DB_USERNAME = db.username || 'swiftly';
+  env.DB_PASSWORD = db.password || 'swiftly';
+  env.DB_DATABASE = db.database || 'swiftly';
+  env.DB_SSL = db.ssl ? 'true' : 'false';
+  env.DB_POOL_SIZE = String(db.poolSize || 10);
+
   env.JWT_SECRET = config.jwtSecret;
   env.JWT_REFRESH_SECRET = config.jwtRefreshSecret;
   env.JWT_EXPIRES_IN = '1d';

@@ -41,11 +41,13 @@ import type { AuthUser } from '../common/decorators/current-user.decorator';
 export interface ProductViewer {
   canSeeWholesale: boolean;
   canSeeSupplier: boolean;
+  /** true для ролей, які мають бачити роздрібну ціну (customer, dropshipper, admin). supplier — false. */
+  canSeeRetail: boolean;
   markupPercent: number;
   markupRules: MarkupRule[] | null;
 }
 
-export type ProductView = Product & { retailPrice: number };
+export type ProductView = Product & { retailPrice?: number };
 
 @Injectable()
 export class ProductsService {
@@ -71,6 +73,10 @@ export class ProductsService {
         role === Roles.supplier ||
         role === Roles.admin);
 
+    // Роздрібна ціна бачать усі, КРІМ постачальника.
+    // Гість, покупець, дропшипер, адмін — всі бачать роздріб.
+    const canSeeRetail = role !== Roles.supplier;
+
     const store = await this.storesService.resolveForUser(user);
     const markupPercent = normalizeMarkup(
       store?.markupPercent ?? DEFAULT_MARKUP_PERCENT,
@@ -78,6 +84,7 @@ export class ProductsService {
 
     return {
       canSeeWholesale,
+      canSeeRetail,
       // Покупець не бачить, у кого саме закуповується дропшипер.
       canSeeSupplier: canSeeWholesale,
       markupPercent,
@@ -89,12 +96,16 @@ export class ProductsService {
   private toView(product: Product, viewer: ProductViewer, overrideRetailPrice?: number): ProductView {
     const view: ProductView = {
       ...product,
-      retailPrice: overrideRetailPrice ?? resolveRetailPriceFor(
+    };
+
+    // Роздрібна ціна тільки для ролей, які її мають бачити
+    if (viewer.canSeeRetail) {
+      view.retailPrice = overrideRetailPrice ?? resolveRetailPriceFor(
         product.wholesalePrice,
         viewer.markupPercent,
         viewer.markupRules,
-      ),
-    };
+      );
+    }
 
     if (!viewer.canSeeWholesale) {
       delete (view as Partial<Product>).wholesalePrice;
@@ -252,11 +263,16 @@ export class ProductsService {
     }
 
     // Фільтр ціни в пам'яті (для обох типів товарів)
+    // Для поставщика retailPrice може бути undefined — фільтруємо за wholesalePrice
     if (filterInMemory) {
       products = products.filter(
-        (product) =>
-          (!hasMin || product.retailPrice >= (minPrice as number)) &&
-          (!hasMax || product.retailPrice <= (maxPrice as number)),
+        (product) => {
+          const price = product.retailPrice ?? product.wholesalePrice;
+          return (
+            (!hasMin || price >= (minPrice as number)) &&
+            (!hasMax || price <= (maxPrice as number))
+          );
+        },
       );
     }
 
@@ -273,16 +289,23 @@ export class ProductsService {
   }
 
   async findById(id: string, viewer: ProductViewer): Promise<ProductView> {
+    // Спочатку шукаємо в Product (постачальника)
     const product = await this.productsRepository.findOne({
       where: { id, isActive: true },
       relations: { category: true, supplier: true },
     });
 
-    if (!product) {
-      throw new NotFoundException(`Product with ID ${id} not found`);
+    if (product) {
+      return this.toView(product, viewer);
     }
 
-    return this.toView(product, viewer);
+    // Якщо не знайшли — шукаємо в OwnProduct (власні товари дропшиперів)
+    const ownProduct = await this.ownProductsService.findById(id);
+    if (ownProduct) {
+      return this.toOwnProductView(ownProduct, viewer);
+    }
+
+    throw new NotFoundException(`Product with ID ${id} not found`);
   }
 
   async findBySupplier(

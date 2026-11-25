@@ -9,6 +9,7 @@ import {
   Unique,
   UpdateDateColumn,
 } from 'typeorm';
+import { decimalTransformer } from '../../common/transformers/decimal.transformer';
 import { Store } from '../../stores/entities/store.entity';
 import { Product } from '../../products/entities/product.entity';
 
@@ -50,7 +51,14 @@ export class StoreProduct {
   /** Різдрібна ціна, встановлена дропшипером для цього товару в цьому магазині.
    *  Якщо null — використовується markup магазину (markupPercent/markupRules).
    *  Якщо задано — має пріоритет над markup. */
-  @Column({ name: 'retail_price', type: 'decimal', precision: 10, scale: 2, nullable: true })
+  @Column({
+    name: 'retail_price',
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    nullable: true,
+    transformer: decimalTransformer,
+  })
   retailPrice!: number | null;
 
   /** Чи активний товар у цьому магазині (можна приховати без видалення зв'язку). */

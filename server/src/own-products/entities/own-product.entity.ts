@@ -8,6 +8,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { decimalTransformer } from '../../common/transformers/decimal.transformer';
 import { Store } from '../../stores/entities/store.entity';
 import { Category } from '../../categories/entities/category.entity';
 
@@ -38,7 +39,13 @@ export class OwnProduct {
   @Column({ type: 'text', nullable: true })
   description!: string | null;
 
-  @Column({ name: 'retail_price', type: 'decimal', precision: 10, scale: 2 })
+  @Column({
+    name: 'retail_price',
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    transformer: decimalTransformer,
+  })
   retailPrice!: number;
 
   @Column({ type: 'int', default: 0 })

@@ -9,6 +9,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { decimalTransformer } from '../../common/transformers/decimal.transformer';
 import { OrderItem } from '../../order-items/entities/order-item.entity';
 import { User } from '../../users/entities/user.entity';
 import { ORDER_SOURCE } from '../../utils/orderSource';
@@ -109,13 +110,31 @@ export class Order {
   @Column({ type: 'text', nullable: true })
   notes!: string | null;
 
-  @Column({ name: 'total_wholesale', type: 'decimal', precision: 12, scale: 2 })
+  @Column({
+    name: 'total_wholesale',
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    transformer: decimalTransformer,
+  })
   totalWholesale!: number;
 
-  @Column({ name: 'total_retail', type: 'decimal', precision: 12, scale: 2 })
+  @Column({
+    name: 'total_retail',
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    transformer: decimalTransformer,
+  })
   totalRetail!: number;
 
-  @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
+  @Column({
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    default: 0,
+    transformer: decimalTransformer,
+  })
   profit!: number;
 
   @Column({ name: 'placed_by', type: 'varchar', nullable: true })

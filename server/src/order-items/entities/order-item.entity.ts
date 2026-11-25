@@ -8,6 +8,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { decimalTransformer } from '../../common/transformers/decimal.transformer';
 import { Order } from '../../orders/entities/order.entity';
 import { Product } from '../../products/entities/product.entity';
 
@@ -21,7 +22,13 @@ export class OrderItem {
   @Column({ type: 'int' })
   quantity!: number;
 
-  @Column({ name: 'price_at_order', type: 'decimal', precision: 12, scale: 2 })
+  @Column({
+    name: 'price_at_order',
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    transformer: decimalTransformer,
+  })
   priceAtOrder!: number;
 
   @Column({
@@ -29,6 +36,7 @@ export class OrderItem {
     type: 'decimal',
     precision: 12,
     scale: 2,
+    transformer: decimalTransformer,
   })
   wholesalePriceAtOrder!: number;
 

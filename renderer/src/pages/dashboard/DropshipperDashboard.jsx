@@ -84,7 +84,15 @@ export function DropshipperDashboard() {
           <div className="dashboard__tag">ДРОПШИПЕР</div>
           <h1 className="dashboard__title">Панель управління</h1>
         </div>
-        <Link to="/catalog"><Button variant="primary">+ Нове замовлення</Button></Link>
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+          <Link to="/dashboard/dropshipper/own-products">
+            <Button variant="secondary">📦 Власні товари</Button>
+          </Link>
+          <Link to="/dashboard/dropshipper/store">
+            <Button variant="secondary">⚙️ Магазин</Button>
+          </Link>
+          <Link to="/catalog"><Button variant="primary">+ Нове замовлення</Button></Link>
+        </div>
       </div>
 
       <div className="dashboard__stats">

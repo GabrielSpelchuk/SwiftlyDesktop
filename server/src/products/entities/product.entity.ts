@@ -9,6 +9,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { decimalTransformer } from '../../common/transformers/decimal.transformer';
 import { Category } from '../../categories/entities/category.entity';
 import { User } from '../../users/entities/user.entity';
 import { OrderItem } from '../../order-items/entities/order-item.entity';
@@ -27,7 +28,13 @@ export class Product {
   @Column({ type: 'text', nullable: true })
   description!: string | null;
 
-  @Column({ name: 'wholesale_price', type: 'decimal', precision: 10, scale: 2 })
+  @Column({
+    name: 'wholesale_price',
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    transformer: decimalTransformer,
+  })
   wholesalePrice!: number;
 
   /** Артикул постачальника — для імпорту прайсів (CSV). */

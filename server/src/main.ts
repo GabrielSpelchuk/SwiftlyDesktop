@@ -34,8 +34,8 @@ const logger = new Logger('DesktopApi');
 
 /**
  * Запускає вбудований API всередині Electron main process.
- * Той самий NestJS-код, що й у веб-версії, але з SQLite та
- * роздачею статики — тож застосунок працює повністю офлайн.
+ * Той самий NestJS-код, що й у веб-версії, але з PostgreSQL та
+ * роздачею статики — тож застосунок працює в локальній мережі.
  */
 export async function startServer(
   options: StartServerOptions = {},
@@ -160,7 +160,9 @@ export async function startServer(
 
   const url = `http://${host}:${port}`;
   logger.log(`Swiftly API: ${url}/${prefix}`);
-  logger.log(`Database:    ${config.get<string>('DB_PATH')}`);
+  logger.log(
+    `Database:    postgres://${config.get<string>('DB_HOST') || 'localhost'}:${config.get<string>('DB_PORT') || '5433'}/${config.get<string>('DB_DATABASE') || 'swiftly'}`,
+  );
   if (seeded) {
     logger.log('Demo data created (password for all accounts: password123)');
   }

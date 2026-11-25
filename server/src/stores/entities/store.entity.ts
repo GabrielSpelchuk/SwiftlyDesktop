@@ -8,6 +8,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { decimalTransformer } from '../../common/transformers/decimal.transformer';
 import { User } from '../../users/entities/user.entity';
 import { DEFAULT_MARKUP_PERCENT } from '../../utils/pricing';
 import type { MarkupRule } from '../../utils/pricing';
@@ -50,6 +51,7 @@ export class Store {
     precision: 5,
     scale: 2,
     default: DEFAULT_MARKUP_PERCENT,
+    transformer: decimalTransformer,
   })
   markupPercent!: number;
 

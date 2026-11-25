@@ -4,8 +4,8 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import * as fs from 'node:fs';
 import * as path from 'node:path';
+import databaseConfig from './config/database.config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -26,17 +26,11 @@ import { StorefrontModule } from './storefront/storefront.module';
 import { NovaposhtaModule } from './novaposhta/novaposhta.module';
 
 /**
- * Десктопна версія працює на вбудованій базі SQLite (драйвер sql.js),
- * тому Postgres не потрібен. Файл бази лежить у директорії даних
- * застосунку (Electron userData) — шлях передається через DB_PATH.
+ * Десктопна версія працює на PostgreSQL.
+ * З'єднання налаштовується через змінні середовища:
+ * DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD, DB_DATABASE
+ * Electron main process виставляє ці змінні перед стартом API.
  */
-function resolveSqlJsFile(file: string): string {
-  // require.resolve('sql.js') -> node_modules/sql.js/dist/sql-wasm.js
-  const distDir = path.dirname(require.resolve('sql.js'));
-
-  return path.join(distDir, file).replace('app.asar', 'app.asar.unpacked');
-}
-
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -45,6 +39,7 @@ function resolveSqlJsFile(file: string): string {
       // виставляє Electron main process перед стартом API.
       envFilePath: [],
       ignoreEnvFile: true,
+      load: [databaseConfig],
     }),
 
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 1000 }]),
@@ -59,25 +54,43 @@ function resolveSqlJsFile(file: string): string {
     }),
 
     TypeOrmModule.forRootAsync({
+      imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
-        const location =
-          config.get<string>('DB_PATH') ||
-          path.join(process.cwd(), 'data', 'swiftly.sqlite');
+        const isTest = config.get<string>('NODE_ENV') === 'test';
 
-        fs.mkdirSync(path.dirname(location), { recursive: true });
+        if (config.get<string>('DB_TYPE') === 'sqlite' || isTest) {
+          // Для тестів - SQLite в пам'яті
+          return {
+            type: 'sqlite',
+            database: ':memory:',
+            synchronize: true,
+            dropSchema: true,
+            entities: ['dist/**/*.entity{.ts,.js}'],
+          } as any;
+        }
 
+        // PostgreSQL конфігурація
         return {
-          type: 'sqljs' as const,
-          location,
-          autoSave: true,
-          // wasm-файл sql.js має бути доступний і всередині asar-архіву
-          sqlJsConfig: { locateFile: resolveSqlJsFile },
-          autoLoadEntities: true,
-          // Локальна одноосібна база — схему тримає synchronize.
-          // Для цього застосунку окремі міграції не потрібні.
-          synchronize: true,
-          logging: ['error'] as const,
+          type: 'postgres',
+          host: config.get<string>('DB_HOST') || 'localhost',
+          port: parseInt(String(config.get<string>('DB_PORT') || '5433'), 10),
+          username: config.get<string>('DB_USERNAME') || 'swiftly',
+          password: config.get<string>('DB_PASSWORD') || 'swiftly',
+          database: config.get<string>('DB_DATABASE') || 'swiftly',
+          synchronize: false, // Завжди false, використовуємо міграції
+          logging: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
+          entities: [path.join(__dirname, '**', '*.entity{.ts,.js}')],
+          migrations: [path.join(__dirname, 'migrations', '*{.ts,.js}')],
+          migrationsTableName: 'migrations',
+          migrationsRun: true, // Автоматично запускати міграції при старті
+          ssl: config.get<string>('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
+          poolSize: config.get<number>('DB_POOL_SIZE') || 10,
+          extra: {
+            max: config.get<number>('DB_POOL_SIZE') || 10,
+            idleTimeoutMillis: 30000,
+            connectionTimeoutMillis: 5000,
+          },
         };
       },
     }),

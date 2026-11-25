@@ -24,11 +24,27 @@ import type { AuthUser } from '../common/decorators/current-user.decorator';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('own-products')
 export class OwnProductsController {
-  constructor(private readonly ownProductsService: OwnProductsService) {}
+  constructor(
+    private readonly ownProductsService: OwnProductsService,
+  ) {}
+
+  @Get('store/mine')
+  @Roles(Role.dropshipper, Role.admin)
+  @ApiOperation({ summary: 'Власні товари мого магазину' })
+  async getMine(@CurrentUser() user: AuthUser) {
+    return this.ownProductsService.findAllForCurrentUser(user.id);
+  }
+
+  @Get('store/mine/active')
+  @Roles(Role.dropshipper, Role.admin)
+  @ApiOperation({ summary: 'Активні власні товари мого магазину (для каталогу)' })
+  async getMineActive(@CurrentUser() user: AuthUser) {
+    return this.ownProductsService.findActiveForCurrentUser(user.id);
+  }
 
   @Get('store/:storeId')
   @Roles(Role.dropshipper, Role.admin)
-  @ApiOperation({ summary: 'Власні товари магазину (для панелі дропшипера)' })
+  @ApiOperation({ summary: 'Власні товари магазину (для адміна)' })
   async getAll(
     @Param('storeId') storeId: string,
     @CurrentUser() user: AuthUser,
@@ -38,7 +54,7 @@ export class OwnProductsController {
 
   @Get('store/:storeId/active')
   @Roles(Role.dropshipper, Role.admin)
-  @ApiOperation({ summary: 'Активні власні товари (для каталогу/вітрини)' })
+  @ApiOperation({ summary: 'Активні власні товари магазину (для адміна)' })
   async getActive(
     @Param('storeId') storeId: string,
     @CurrentUser() user: AuthUser,
@@ -46,9 +62,19 @@ export class OwnProductsController {
     return this.ownProductsService.findActiveForStore(storeId);
   }
 
+  @Post('store/mine')
+  @Roles(Role.dropshipper, Role.admin)
+  @ApiOperation({ summary: 'Створити власний товар у моєму магазині' })
+  async createMine(
+    @Body() dto: CreateOwnProductDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.ownProductsService.createForCurrentUser(user.id, dto, user);
+  }
+
   @Post('store/:storeId')
   @Roles(Role.dropshipper, Role.admin)
-  @ApiOperation({ summary: 'Створити власний товар' })
+  @ApiOperation({ summary: 'Створити власний товар (для адміна)' })
   async create(
     @Param('storeId') storeId: string,
     @Body() dto: CreateOwnProductDto,
@@ -57,9 +83,20 @@ export class OwnProductsController {
     return this.ownProductsService.create(storeId, dto, user);
   }
 
+  @Patch('store/mine/:productId')
+  @Roles(Role.dropshipper, Role.admin)
+  @ApiOperation({ summary: 'Оновити власний товар у моєму магазині' })
+  async updateMine(
+    @Param('productId') productId: string,
+    @Body() dto: UpdateOwnProductDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.ownProductsService.updateForCurrentUser(user.id, productId, dto, user);
+  }
+
   @Patch('store/:storeId/:productId')
   @Roles(Role.dropshipper, Role.admin)
-  @ApiOperation({ summary: 'Оновити власний товар' })
+  @ApiOperation({ summary: 'Оновити власний товар (для адміна)' })
   async update(
     @Param('storeId') storeId: string,
     @Param('productId') productId: string,
@@ -69,10 +106,22 @@ export class OwnProductsController {
     return this.ownProductsService.update(storeId, productId, dto, user);
   }
 
+  @Delete('store/mine/:productId')
+  @Roles(Role.dropshipper, Role.admin)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Видалити власний товар у моєму магазині' })
+  async removeMine(
+    @Param('productId') productId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    await this.ownProductsService.removeForCurrentUser(user.id, productId, user);
+    return { success: true };
+  }
+
   @Delete('store/:storeId/:productId')
   @Roles(Role.dropshipper, Role.admin)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Видалити власний товар (м\'яке)' })
+  @ApiOperation({ summary: 'Видалити власний товар (для адміна)' })
   async remove(
     @Param('storeId') storeId: string,
     @Param('productId') productId: string,

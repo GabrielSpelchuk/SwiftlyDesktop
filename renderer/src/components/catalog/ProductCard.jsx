@@ -19,11 +19,14 @@ export function ProductCard({ product }) {
   const showWholesale = (isApprovedDropshipper || isSupplier || isAdmin) && hasWholesale;
   const canAddToCart  = !isSupplier && !isAdmin && !isPendingDropshipper;
 
-  const margin = showWholesale
+  // Для постачальника показуємо ТІЛЬКИ свою гуртову ціну — без роздрібної і маржі
+  const showRetailAndMargin = (isApprovedDropshipper || isAdmin) && hasWholesale;
+
+  const margin = showRetailAndMargin
     ? Math.round(((product.retailPrice - product.wholesalePrice) / product.wholesalePrice) * 100)
     : null;
 
-  const profit = showWholesale
+  const profit = showRetailAndMargin
     ? (product.retailPrice - product.wholesalePrice).toFixed(0)
     : null;
 
@@ -45,7 +48,7 @@ export function ProductCard({ product }) {
           ? <img src={product.images[0]} alt={product.name} />
           : <div className="product-card__no-image">IMG</div>
         }
-        {margin !== null && (
+        {showRetailAndMargin && margin !== null && (
           <div className="product-card__margin-badge">+{margin}%</div>
         )}
         {product.stock === 0 && (
@@ -60,9 +63,9 @@ export function ProductCard({ product }) {
         <h3 className="product-card__name">{product.name}</h3>
 
         <div className="product-card__pricing">
-          {showWholesale ? (
+          {showRetailAndMargin ? (
             <>
-              {/* Dropshipper/supplier sees both prices clearly */}
+              {/* Dropshipper/admin sees both prices clearly */}
               <div className="product-card__price-row">
                 <span className="product-card__price-label">Роздріб</span>
                 <span className="product-card__retail">{formatPrice(product.retailPrice)}</span>
@@ -77,8 +80,18 @@ export function ProductCard({ product }) {
                 </div>
               )}
             </>
+          ) : showWholesale ? (
+            <>
+              {/* Supplier sees ONLY wholesale price */}
+              <div className="product-card__price-row product-card__price-row--wholesale">
+                <span className="product-card__price-label">Гурт</span>
+                <span className="product-card__wholesale">{formatPrice(product.wholesalePrice)}</span>
+              </div>
+            </>
           ) : (
-            <span className="product-card__price">{formatPrice(product.retailPrice)}</span>
+            <>
+              <span className="product-card__price">{formatPrice(product.retailPrice)}</span>
+            </>
           )}
         </div>
 

@@ -11,6 +11,15 @@ import { Category } from '../categories/entities/category.entity';
 import { Roles } from '../utils/roles';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 
+/** Знайти ID магазину за ID власника (дропшипера). */
+async function findStoreIdByOwner(storeRepo: Repository<Store>, ownerId: string): Promise<string> {
+  const store = await storeRepo.findOne({ where: { ownerId }, select: { id: true } });
+  if (!store) {
+    throw new NotFoundException('Магазин не знайдено');
+  }
+  return store.id;
+}
+
 export interface CreateOwnProductDto {
   name: string;
   description?: string;
@@ -52,12 +61,32 @@ export class OwnProductsService {
     });
   }
 
+  /** Отримати власні товари поточного дропшипера (знаходить магазин за user.id). */
+  async findAllForCurrentUser(userId: string): Promise<OwnProduct[]> {
+    const storeId = await findStoreIdByOwner(this.storeRepo, userId);
+    return this.findAllForStore(storeId);
+  }
+
+  /** Отримати активні власні товари поточного дропшипера (для каталогу). */
+  async findActiveForCurrentUser(userId: string): Promise<OwnProduct[]> {
+    const storeId = await findStoreIdByOwner(this.storeRepo, userId);
+    return this.findActiveForStore(storeId);
+  }
+
   /** Отримати активні власні товари для каталогу/вітрини. */
   async findActiveForStore(storeId: string): Promise<OwnProduct[]> {
     return this.ownProductRepo.find({
       where: { storeId, isActive: true },
       relations: { category: true },
       order: { createdAt: 'DESC' },
+    });
+  }
+
+  /** Знайти власний товар за ID (для публічного каталогу/сторінки товару). */
+  async findById(id: string): Promise<OwnProduct | null> {
+    return this.ownProductRepo.findOne({
+      where: { id, isActive: true },
+      relations: { category: true },
     });
   }
 
@@ -211,5 +240,46 @@ export class OwnProductsService {
         .andWhere('id = :productId', { productId: item.productId })
         .execute();
     }
+  }
+
+  /** Створити власний товар для поточного дропшипера. */
+  async createForCurrentUser(
+    userId: string,
+    dto: CreateOwnProductDto,
+    user: AuthUser,
+  ): Promise<OwnProduct> {
+    const storeId = await findStoreIdByOwner(this.storeRepo, userId);
+    return this.create(storeId, dto, user);
+  }
+
+  /** Оновити власний товар для поточного дропшипера. */
+  async updateForCurrentUser(
+    userId: string,
+    productId: string,
+    dto: UpdateOwnProductDto,
+    user: AuthUser,
+  ): Promise<OwnProduct> {
+    const storeId = await findStoreIdByOwner(this.storeRepo, userId);
+    return this.update(storeId, productId, dto, user);
+  }
+
+  /** Видалити (м'яке) власний товар для поточного дропшипера. */
+  async removeForCurrentUser(
+    userId: string,
+    productId: string,
+    user: AuthUser,
+  ): Promise<void> {
+    const storeId = await findStoreIdByOwner(this.storeRepo, userId);
+    return this.remove(storeId, productId, user);
+  }
+
+  /** Перевірити наявність власного товару для поточного дропшипера. */
+  async checkAvailabilityForCurrentUser(
+    userId: string,
+    productId: string,
+    quantity: number,
+  ): Promise<{ available: boolean; stock: number }> {
+    const storeId = await findStoreIdByOwner(this.storeRepo, userId);
+    return this.checkAvailability(storeId, productId, quantity);
   }
 }

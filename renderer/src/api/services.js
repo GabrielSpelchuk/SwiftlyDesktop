@@ -42,6 +42,16 @@ export const priceImportApi = {
   apply: (csv) => api.post('/products/import/apply', { csv }),
 };
 
+// ── Own Products (власні товари дропшипера) ─────────────
+export const ownProductsApi = {
+  getAll: () => api.get('/own-products/store/mine'),
+  getActive: () => api.get('/own-products/store/mine/active'),
+  getCategories: () => api.get('/categories'),
+  create: (data) => api.post('/own-products/store/mine', data),
+  update: (id, data) => api.patch(`/own-products/store/mine/${id}`, data),
+  remove: (id) => api.delete(`/own-products/store/mine/${id}`),
+};
+
 // ── Store (магазин дропшипера) ────────────────────────
 export const storeApi = {
   getMine: () => api.get('/stores/mine'),

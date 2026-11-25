@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: swiftly-postgres
+    environment:
+      POSTGRES_USER: swiftly
+      POSTGRES_PASSWORD: swiftly
+      POSTGRES_DB: swiftly
+    ports:
+      # На Windows часто вже працює локальний PostgreSQL на 5432,
+      # тому Docker публікує базу на 5433, щоб не було конфлікту.
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U swiftly -d swiftly"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: swiftly-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@swiftly.local
+      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  pgadmin_data:

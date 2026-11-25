@@ -2,13 +2,13 @@
     "name": "swiftly-desktop",
     "version": "1.0.0",
     "private": true,
-    "description": "Swiftly — офлайн-десктопний застосунок для дропшипінгу (Electron + React + вбудований NestJS API + SQLite)",
+    "description": "Swiftly — десктопний застосунок для дропшипінгу (Electron + React + NestJS API + PostgreSQL)",
     "author": "Swiftly",
     "license": "UNLICENSED",
     "main": "electron/main.js",
     "scripts": {
         "dev": "concurrently -k -n api,web,app -c yellow,cyan,magenta \"npm:dev:server\" \"npm:dev:web\" \"npm:dev:electron\"",
-        "dev:server": "cd server && cross-env NODE_ENV=development PORT=3005 API_PREFIX=api DB_PATH=../.dev/swiftly.sqlite JWT_SECRET=desktop-dev-access-secret JWT_REFRESH_SECRET=desktop-dev-refresh-secret JWT_EXPIRES_IN=1d JWT_REFRESH_EXPIRES_IN=90d COOKIE_SECURE=false AUTO_ACTIVATE=true SWAGGER_ENABLED=true nest start --watch",
+        "dev:server": "cd server && cross-env NODE_ENV=development PORT=3005 API_PREFIX=api DB_HOST=localhost DB_PORT=5433 DB_USERNAME=swiftly DB_PASSWORD=swiftly DB_DATABASE=swiftly JWT_SECRET=desktop-dev-access-secret JWT_REFRESH_SECRET=desktop-dev-refresh-secret JWT_EXPIRES_IN=1d JWT_REFRESH_EXPIRES_IN=90d COOKIE_SECURE=false AUTO_ACTIVATE=true SWAGGER_ENABLED=true nest start --watch",
         "dev:web": "vite --config renderer/vite.config.js",
         "dev:electron": "wait-on tcp:3005 http://localhost:5173 && cross-env ELECTRON_START_URL=http://localhost:5173 electron .",
         "build": "npm run build:renderer && npm run build:server",
@@ -19,7 +19,15 @@
         "dist": "npm run build && electron-builder",
         "dist:win": "npm run build && electron-builder --win",
         "icons": "node scripts/make-icons.js",
-        "typecheck": "cd server && tsc --noEmit"
+        "typecheck": "cd server && tsc --noEmit",
+        "typeorm": "cd server && npx ts-node --transpile-only --project tsconfig.json ../node_modules/typeorm/cli.js",
+        "migration:generate": "npm run typeorm -- migration:generate -d src/config/data-source.ts",
+        "migration:run": "npm run typeorm -- migration:run -d src/config/data-source.ts",
+        "migration:revert": "npm run typeorm -- migration:revert -d src/config/data-source.ts",
+        "db:setup": "docker-compose up -d postgres",
+        "db:down": "docker-compose down",
+        "db:seed": "cd server && npx ts-node --transpile-only --project tsconfig.json src/scripts/init-db.ts --seed",
+        "db:init": "npm run migration:run && npm run db:seed"
     },
     "dependencies": {
         "@nestjs/common": "^11.0.1",
@@ -40,6 +48,7 @@
         "express": "^5.0.1",
         "helmet": "^8.3.0",
         "nodemailer": "^10.1.1",
+        "pg": "^8.11.3",
         "qrcode": "^1.5.4",
         "react": "^18.3.1",
         "react-dom": "^18.3.1",
@@ -48,7 +57,6 @@
         "react-toastify": "^10.0.5",
         "reflect-metadata": "^0.2.2",
         "rxjs": "^7.8.1",
-        "sql.js": "^1.13.0",
         "typeorm": "^1.1.2"
     },
     "devDependencies": {
@@ -59,6 +67,7 @@
         "@types/ms": "^0.7.34",
         "@types/node": "^22.10.5",
         "@types/nodemailer": "^6.4.17",
+        "@types/pg": "^8.11.10",
         "@types/qrcode": "^1.5.5",
         "@types/react": "^18.3.18",
         "@types/react-dom": "^18.3.5",
@@ -85,7 +94,6 @@
             "package.json"
         ],
         "asarUnpack": [
-            "**/node_modules/sql.js/**",
             "renderer/dist/**"
         ],
         "win": {

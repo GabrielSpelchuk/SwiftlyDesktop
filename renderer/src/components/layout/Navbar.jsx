@@ -28,7 +28,7 @@ export function Navbar() {
         </Link>
 
         <div className="navbar__links">
-          {isLoggedIn && (
+          {isLoggedIn && !isSupplier && (
             <Link to="/catalog" className={`navbar__link ${location.pathname.startsWith('/catalog') ? 'navbar__link--active' : ''}`}>Каталог</Link>
           )}
 
