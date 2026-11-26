@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { Order } from '../orders/entities/order.entity';
 import { OrderItem } from '../order-items/entities/order-item.entity';
 import { Product } from '../products/entities/product.entity';
@@ -8,6 +8,7 @@ import { User } from '../users/entities/user.entity';
 import { Store } from '../stores/entities/store.entity';
 import { Roles } from '../utils/roles';
 import { ORDER_SOURCE } from '../utils/orderSource';
+import { ORDER_STATUS } from '../utils/orderStatus';
 
 export interface StatusCount {
   status: string;
@@ -65,9 +66,13 @@ export class AnalyticsService {
 
   async forDropshipper(dropshipperId: string) {
     const [totalOrders, totalProfit, ordersByStatus, user] = await Promise.all([
-      this.ordersRepository.count({ where: { dropshipperId } }),
+      // Внутрішні B2B-замовлення постачальникам не дублюють клієнтські
+      // замовлення у статистиці дропшипера.
+      this.ordersRepository.count({
+        where: { dropshipperId, parentOrderId: IsNull() },
+      }),
       this.sum('profit', { dropshipperId }),
-      this.countByStatus('dropshipperId', dropshipperId),
+      this.countByStatus('dropshipperId', dropshipperId, false, true),
       this.usersRepository.findOne({ where: { id: dropshipperId } }),
     ]);
 
@@ -155,7 +160,10 @@ export class AnalyticsService {
   ): Promise<number> {
     const query = this.ordersRepository
       .createQueryBuilder('order')
-      .select(`COALESCE(SUM(order.${field}), 0)`, 'value');
+      .select(`COALESCE(SUM(order.${field}), 0)`, 'value')
+      .where('order.status != :cancelledStatus', {
+        cancelledStatus: ORDER_STATUS.CANCELLED,
+      });
 
     for (const [key, value] of Object.entries(where)) {
       query.andWhere(`order.${key} = :${key}`, { [key]: value });
@@ -170,6 +178,7 @@ export class AnalyticsService {
     column: 'supplierId' | 'placedById' | 'dropshipperId' | 'id',
     value?: string,
     all = false,
+    excludeChildren = false,
   ): Promise<StatusCount[]> {
     const query = this.ordersRepository
       .createQueryBuilder('order')
@@ -180,6 +189,10 @@ export class AnalyticsService {
 
     if (!all && value) {
       query.andWhere(`order.${column} = :value`, { value });
+    }
+
+    if (excludeChildren) {
+      query.andWhere('order.parentOrderId IS NULL');
     }
 
     const rows = await query.getRawMany<{ status: string; count: string }>();
@@ -194,10 +207,14 @@ export class AnalyticsService {
     const rows = await this.orderItemsRepository
       .createQueryBuilder('item')
       .innerJoin('item.product', 'product')
+      .innerJoin('item.order', 'order')
       .select('item.productId', 'productId')
       .addSelect('product.name', 'name')
       .addSelect('SUM(item.quantity)', 'totalSold')
       .where('product.supplierId = :supplierId', { supplierId })
+      .andWhere('order.status != :cancelledStatus', {
+        cancelledStatus: ORDER_STATUS.CANCELLED,
+      })
       .groupBy('item.productId')
       .addGroupBy('product.name')
       .orderBy('totalSold', 'DESC')

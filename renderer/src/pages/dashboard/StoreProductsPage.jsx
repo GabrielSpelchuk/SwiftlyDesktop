@@ -283,8 +283,8 @@ export function StoreProductsPage() {
             </div>
           )}
 
-          <div className="products-table">
-            <div className="products-table__head" style={{ gridTemplateColumns: '2fr 1fr 1fr 1.4fr auto' }}>
+          <div className="products-table products-table--store">
+            <div className="products-table__head">
               <span>Товар</span>
               <span>Категорія</span>
               <span>Оптова ціна</span>
@@ -293,12 +293,12 @@ export function StoreProductsPage() {
             </div>
 
             {filteredProducts.length === 0 ? (
-              <div className="products-table__row" style={{ gridTemplateColumns: '2fr 1fr 1fr 1.4fr auto', justifyContent: 'center', padding: '40px', color: 'var(--text-muted)' }}>
+              <div className="products-table__row" style={{ justifyContent: 'center', padding: '40px', color: 'var(--text-muted)' }}>
                 {search ? 'Нічого не знайдено' : activeTab === 'assigned' ? 'Товари не знайдено' : 'Нічого не знайдено'}
               </div>
             ) : (
               filteredProducts.map((product) => (
-                <div key={product.id} className="products-table__row" style={{ gridTemplateColumns: '2fr 1fr 1fr 1.4fr auto', alignItems: 'center' }}>
+                <div key={product.id} className="products-table__row" style={{ alignItems: 'center' }}>
                   <div>
                     <strong>{product.name || 'Без назви'}</strong>
                     {product.sku && <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>SKU: {product.sku}</div>}

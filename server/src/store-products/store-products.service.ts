@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -43,6 +44,19 @@ export class StoreProductsService {
     @InjectRepository(Store)
     private readonly storeRepo: Repository<Store>,
   ) {}
+
+  /** Перевірити, що користувач має право керувати магазином. */
+  async assertStoreAccess(storeId: string, user: AuthUser): Promise<void> {
+    if (user.role === Roles.admin) {
+      return;
+    }
+
+    const store = await this.storeRepo.findOne({ where: { id: storeId } });
+
+    if (!store || store.ownerId !== user.id) {
+      throw new ForbiddenException('Це не ваш магазин');
+    }
+  }
 
   /** Отримати всі товари, призначені магазину (для каталогу дропшипера/вітрини). */
   async findAssignedForStore(storeId: string): Promise<StoreProduct[]> {
@@ -243,6 +257,26 @@ export class StoreProductsService {
           virtualStock: () =>
             `CASE WHEN virtual_stock >= ${item.quantity} THEN virtual_stock - ${item.quantity} ELSE 0 END`,
         })
+        .where('storeId = :storeId', { storeId })
+        .andWhere('productId = :productId', { productId: item.productId })
+        .execute();
+    }
+  }
+
+  /**
+   * Повернути віртуальний залишок магазину (скасування клієнтського
+   * замовлення). Використовується лише для B2C: при створенні такого
+   * замовлення зменшується саме virtual_stock, а не stock постачальника.
+   */
+  async incrementVirtualStock(
+    storeId: string,
+    items: Array<{ productId: string; quantity: number }>,
+  ): Promise<void> {
+    for (const item of items) {
+      await this.storeProductRepo
+        .createQueryBuilder()
+        .update(StoreProduct)
+        .set({ virtualStock: () => `virtual_stock + ${item.quantity}` })
         .where('storeId = :storeId', { storeId })
         .andWhere('productId = :productId', { productId: item.productId })
         .execute();

@@ -33,6 +33,7 @@ export class StoreProductsController {
     @Param('storeId') storeId: string,
     @CurrentUser() user: AuthUser,
   ) {
+    await this.storeProductsService.assertStoreAccess(storeId, user);
     return this.storeProductsService.findAssignedForStore(storeId);
   }
 
@@ -43,6 +44,7 @@ export class StoreProductsController {
     @Param('storeId') storeId: string,
     @CurrentUser() user: AuthUser,
   ) {
+    await this.storeProductsService.assertStoreAccess(storeId, user);
     return this.storeProductsService.getAvailableForAssignment(storeId);
   }
 
@@ -66,6 +68,7 @@ export class StoreProductsController {
     @Body() dto: UpdateVirtualStockDto,
     @CurrentUser() user: AuthUser,
   ) {
+    await this.storeProductsService.assertStoreAccess(storeId, user);
     return this.storeProductsService.updateVirtualStock(storeId, productId, dto, user);
   }
 
@@ -78,6 +81,7 @@ export class StoreProductsController {
     @Param('productId') productId: string,
     @CurrentUser() user: AuthUser,
   ) {
+    await this.storeProductsService.assertStoreAccess(storeId, user);
     await this.storeProductsService.unassignProduct(storeId, productId, user);
     return { success: true };
   }
@@ -91,6 +95,7 @@ export class StoreProductsController {
     @Body() items: Array<{ productId: string; quantity: number }>,
     @CurrentUser() user: AuthUser,
   ) {
+    await this.storeProductsService.assertStoreAccess(storeId, user);
     await this.storeProductsService.confirmReceipt(storeId, items);
     return { success: true };
   }
@@ -102,6 +107,7 @@ export class StoreProductsController {
     @Param('storeId') storeId: string,
     @CurrentUser() user: AuthUser,
   ) {
+    await this.storeProductsService.assertStoreAccess(storeId, user);
     return this.storeProductsService.checkReorderPoint(storeId);
   }
 }

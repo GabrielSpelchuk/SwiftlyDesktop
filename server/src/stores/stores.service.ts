@@ -116,6 +116,7 @@ export class StoresService {
     markupPercent: number;
     markupRules: MarkupRule[] | null;
     canSeeWholesale: boolean;
+    storeId: string | null;
   }> {
     const user = await this.usersRepository.findOne({
       where: { id: userId },
@@ -137,6 +138,7 @@ export class StoresService {
       ),
       markupRules: store?.markupRules ?? null,
       canSeeWholesale,
+      storeId: store?.id ?? null,
     };
   }
 

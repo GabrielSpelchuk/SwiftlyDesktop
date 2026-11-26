@@ -958,7 +958,88 @@ async function runE2E({ app, mainWindow, appUrl }) {
       };
     });
 
-    // ── 8. Немає неочікуваних помилок renderer ─────────────────
+    // ── 8. Скасування замовлення повертає залишки й баланс ───────
+    await record('order cancel: stock and balance restored', async () => {
+      expect(Boolean(context.storefrontUrl), 'storefront is not running');
+
+      const assignedBefore = await api(
+        `/api/store-products/assigned/${context.store.id}`,
+        { token: context.dropshipperToken },
+      );
+      expect(assignedBefore.status === 200, `assigned -> ${assignedBefore.status}`);
+
+      const compressorLink = (assignedBefore.data || []).find((entry) =>
+        entry.product?.name.includes('Компресор авто цифровий 150 PSI'),
+      );
+      expect(Boolean(compressorLink), 'compressor store link missing');
+      const virtualBefore = Number(compressorLink.virtualStock);
+
+      const dropshipperBefore = await api('/api/analytics', {
+        token: context.dropshipperToken,
+      });
+      const balanceBefore = Number(dropshipperBefore.data?.balance ?? 0);
+
+      const product = await api('/api/products?page=1&limit=50', {
+        token: context.dropshipperToken,
+      });
+      const compressor = (product.data?.products || []).find((entry) =>
+        entry.name.includes('Компресор авто цифровий 150 PSI'),
+      );
+      expect(Boolean(compressor), 'compressor product missing');
+
+      const created = await api('/api/orders', {
+        method: 'POST',
+        token: context.dropshipperToken,
+        body: {
+          customerName: 'E2E Cancel Customer',
+          customerPhone: '+380501230044',
+          customerAddress: 'Київ, вул. Скасування 1',
+          notes: 'E2E cancel test',
+          items: [{ productId: compressor.id, quantity: 1 }],
+        },
+      });
+      expect(created.status === 201, `order create -> ${created.status}`);
+
+      const orderId = created.data.id;
+      const cancel = await api(`/api/orders/${orderId}`, {
+        method: 'DELETE',
+        token: context.dropshipperToken,
+      });
+      expect(cancel.status === 204, `cancel -> ${cancel.status}`);
+
+      const afterOrder = await api(`/api/orders/${orderId}`, {
+        token: context.dropshipperToken,
+      });
+      expect(afterOrder.status === 200, `order read -> ${afterOrder.status}`);
+      expect(
+        afterOrder.data?.status === 'cancelled',
+        `order status is ${afterOrder.data?.status}`,
+      );
+
+      const assignedAfter = await api(
+        `/api/store-products/assigned/${context.store.id}`,
+        { token: context.dropshipperToken },
+      );
+      const linkAfter = (assignedAfter.data || []).find((entry) =>
+        entry.product?.name.includes('Компресор авто цифровий 150 PSI'),
+      );
+      expect(
+        Number(linkAfter?.virtualStock) === virtualBefore,
+        `virtual stock ${linkAfter?.virtualStock} != ${virtualBefore}`,
+      );
+
+      const dropshipperAfter = await api('/api/analytics', {
+        token: context.dropshipperToken,
+      });
+      const balanceAfter = Number(dropshipperAfter.data?.balance ?? 0);
+      expect(
+        Math.abs(balanceAfter - balanceBefore) < 0.01,
+        `balance ${balanceAfter} != ${balanceBefore}`,
+      );
+
+      return { orderId, virtualBefore, virtualAfter: Number(linkAfter?.virtualStock) };
+    });
+
     await record('renderer: no unexpected console errors', async () => {
       const unexpected = consoleErrors.filter((entry) => {
         const message = String(entry.message || '');

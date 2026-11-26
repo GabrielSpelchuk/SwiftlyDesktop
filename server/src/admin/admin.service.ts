@@ -8,6 +8,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity';
 import { Order } from '../orders/entities/order.entity';
+import { Product } from '../products/entities/product.entity';
+import { Store } from '../stores/entities/store.entity';
 import { Roles } from '../utils/roles';
 import { ORDER_SOURCE } from '../utils/orderSource';
 import { ORDER_STATUS } from '../utils/orderStatus';
@@ -21,6 +23,10 @@ export class AdminService {
     private readonly usersRepository: Repository<User>,
     @InjectRepository(Order)
     private readonly ordersRepository: Repository<Order>,
+    @InjectRepository(Product)
+    private readonly productsRepository: Repository<Product>,
+    @InjectRepository(Store)
+    private readonly storesRepository: Repository<Store>,
     private readonly storesService: StoresService,
   ) {}
 
@@ -68,6 +74,20 @@ export class AdminService {
 
     if (user.role === Roles.admin) {
       throw new ForbiddenException('Cannot delete another admin');
+    }
+
+    const [ordersCount, productsCount, store] = await Promise.all([
+      this.ordersRepository.count({
+        where: [{ placedById: id }, { supplierId: id }, { dropshipperId: id }],
+      }),
+      this.productsRepository.count({ where: { supplierId: id } }),
+      this.storesRepository.findOne({ where: { ownerId: id } }),
+    ]);
+
+    if (ordersCount > 0 || productsCount > 0 || store) {
+      throw new BadRequestException(
+        'Cannot delete a user with orders, products, or a store. Block the account instead.',
+      );
     }
 
     await this.usersRepository.remove(user);

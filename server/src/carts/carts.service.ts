@@ -11,6 +11,7 @@ import { Product } from '../products/entities/product.entity';
 import { AddCartItemDto } from './dto/cart-item.dto';
 import { UpdateCartItemDto } from './dto/update-cart-item.dto';
 import { StoresService } from '../stores/stores.service';
+import { StoreProductsService } from '../store-products/store-products.service';
 import { resolveRetailPriceFor } from '../utils/pricing';
 
 @Injectable()
@@ -23,6 +24,7 @@ export class CartsService {
     @InjectRepository(Product)
     private readonly productsRepository: Repository<Product>,
     private readonly storesService: StoresService,
+    private readonly storeProductsService: StoreProductsService,
   ) {}
 
   async getOrCreateCart(userId: string): Promise<Cart> {
@@ -42,9 +44,22 @@ export class CartsService {
     }
 
     // Роздрібна ціна не зберігається в базі — додаємо її за націнкою
-    // магазину, у якому обслуговується цей користувач.
-    const { markupPercent, markupRules, canSeeWholesale } =
+    // магазину, у якому обслуговується цей користувач. Якщо для товару
+    // задана фіксована ціна в «Товарах магазину», вона має пріоритет.
+    const { markupPercent, markupRules, canSeeWholesale, storeId } =
       await this.storesService.contextForUserId(userId);
+
+    const fixedPrices = new Map<string, number>();
+
+    if (storeId) {
+      const links = await this.storeProductsService.findAssignedForStore(storeId);
+
+      for (const link of links) {
+        if (link.retailPrice !== null) {
+          fixedPrices.set(link.productId, Number(link.retailPrice));
+        }
+      }
+    }
 
     cart.items = cart.items.map((item) => {
       if (!item.product) {
@@ -53,11 +68,13 @@ export class CartsService {
 
       const product = {
         ...item.product,
-        retailPrice: resolveRetailPriceFor(
-          item.product.wholesalePrice,
-          markupPercent,
-          markupRules,
-        ),
+        retailPrice:
+          fixedPrices.get(item.productId) ??
+          resolveRetailPriceFor(
+            item.product.wholesalePrice,
+            markupPercent,
+            markupRules,
+          ),
       };
 
       // Покупець не повинен бачити оптову ціну й постачальника.

@@ -667,7 +667,26 @@ export class OrdersService {
         throw new ForbiddenException('You cannot update this order');
       }
 
+      if (
+        order.status === ORDER_STATUS.CANCELLED ||
+        order.status === ORDER_STATUS.DELIVERED
+      ) {
+        throw new BadRequestException(
+          'Cannot change a completed or cancelled order',
+        );
+      }
+
       const prevStatus = order.status;
+
+      if (
+        status === ORDER_STATUS.CANCELLED &&
+        prevStatus === ORDER_STATUS.SHIPPED
+      ) {
+        throw new BadRequestException(
+          'Cannot cancel a parcel that is already shipped',
+        );
+      }
+
       order.status = status;
 
       if (trackingNumber !== undefined) {
@@ -676,7 +695,17 @@ export class OrdersService {
 
       const saved = await manager.save(Order, order);
 
-      if (prevStatus !== ORDER_STATUS.SHIPPED && status === ORDER_STATUS.SHIPPED) {
+      const isRestockOrder =
+        order.source === ORDER_SOURCE.B2B && !order.isDropship;
+
+      // Поповнення складу резервує stock постачальника ще при створенні
+      // замовлення, тому при відправці його не списуємо вдруге.
+      // Дропшип-посилки, навпаки, списують stock саме в момент відправки.
+      if (
+        prevStatus !== ORDER_STATUS.SHIPPED &&
+        status === ORDER_STATUS.SHIPPED &&
+        !isRestockOrder
+      ) {
         for (const item of order.items) {
           await manager
             .createQueryBuilder()
@@ -688,105 +717,85 @@ export class OrdersService {
         }
       }
 
-      if (order.dropshipperId) {
-        const supplierItems = (order.items ?? [])
-          .filter((i) => i.productId)
-          .map((i) => ({ productId: i.productId!, quantity: i.quantity }));
-        await this.storeProductsService.confirmReceipt(order.dropshipperId, supplierItems);
+      if (status === ORDER_STATUS.CANCELLED && isRestockOrder) {
+        for (const item of order.items) {
+          if (!item.productId) {
+            continue;
+          }
+
+          await manager.increment(
+            Product,
+            { id: item.productId },
+            'stock',
+            item.quantity,
+          );
+        }
       }
 
-      if (order.isDropship && order.source === ORDER_SOURCE.B2B && saved.trackingNumber) {
-        const parentOrder =
-          (order.parentOrderId
-            ? await manager.findOne(Order, {
-                where: { id: order.parentOrderId },
-              })
-            : null) ??
-          (await manager.findOne(Order, {
-            where: { b2bOrderId: order.id },
-          }));
+      // Поповнення складу: зарезервований товар переходить із «очікується»
+      // у доступний залишок магазину дропшипера (incomingStock -> virtualStock).
+      if (
+        isRestockOrder &&
+        order.dropshipperId &&
+        (status === ORDER_STATUS.SHIPPED ||
+          (status === ORDER_STATUS.DELIVERED &&
+            prevStatus !== ORDER_STATUS.SHIPPED))
+      ) {
+        const store = await this.storesService.findByOwner(
+          order.dropshipperId,
+        );
 
-        if (parentOrder) {
-          const siblings = await manager.find(Order, {
-            where: { parentOrderId: parentOrder.id },
-            order: { createdAt: 'ASC' },
+        if (store) {
+          const supplierItems = (order.items ?? [])
+            .filter((i) => i.productId)
+            .map((i) => ({ productId: i.productId!, quantity: i.quantity }));
+          await this.storeProductsService.confirmReceipt(
+            store.id,
+            supplierItems,
+          );
+        }
+      }
+
+      if (order.isDropship && order.parentOrderId) {
+        const parentOrder = await this.recomputeParentOrder(
+          manager,
+          order.parentOrderId,
+        );
+
+        if (
+          parentOrder?.status === ORDER_STATUS.CANCELLED &&
+          status === ORDER_STATUS.CANCELLED
+        ) {
+          const fullParent = await manager.findOne(Order, {
+            where: { id: parentOrder.id },
+            relations: { items: true },
           });
 
-          // Перебудовуємо агрегований трек із актуальних треків посилок:
-          // так виправлений постачальником номер замінює старий, а не дублюється.
-          const trackingNumbers = siblings
-            .filter((child) => child.id !== saved.id)
-            .map((child) => child.trackingNumber?.trim())
-            .filter(Boolean);
-
-          if (saved.trackingNumber) {
-            trackingNumbers.push(saved.trackingNumber);
-          }
-
-          parentOrder.trackingNumber =
-            trackingNumbers.length > 0 ? trackingNumbers.join(', ') : null;
-
-          if (parentOrder.status !== ORDER_STATUS.CANCELLED) {
-            const statuses = siblings
-              .filter((child) => child.id !== saved.id)
-              .map((child) => child.status);
-            statuses.push(status);
-
-            const active = statuses.filter(
-              (childStatus) => childStatus !== ORDER_STATUS.CANCELLED,
-            );
-
-            if (
-              active.length > 0 &&
-              active.every((childStatus) => childStatus === ORDER_STATUS.DELIVERED)
-            ) {
-              parentOrder.status = ORDER_STATUS.DELIVERED;
-            } else if (
-              active.length > 0 &&
-              active.every(
-                (childStatus) =>
-                  childStatus === ORDER_STATUS.SHIPPED ||
-                  childStatus === ORDER_STATUS.DELIVERED,
-              )
-            ) {
-              parentOrder.status = ORDER_STATUS.SHIPPED;
-            } else if (
-              active.some(
-                (childStatus) =>
-                  childStatus === ORDER_STATUS.SHIPPED ||
-                  childStatus === ORDER_STATUS.DELIVERED,
-              )
-            ) {
-              parentOrder.status = ORDER_STATUS.PROCESSING;
-            }
-          }
-
-          await manager.save(Order, parentOrder);
-
-          // Лист має йти покупцю батьківського B2C-замовлення,
-          // а не дропшиперу, який вказаний у B2B-замовленні.
-          if (parentOrder.placedById) {
-            const customer = await this.usersRepository.findOne({
-              where: { id: parentOrder.placedById },
-            });
-
-            if (customer) {
-              await this.mailService.sendOrderStatusEmail(
-                customer.email,
-                ORDER_STATUS_LABELS[status] || status,
-                saved.trackingNumber,
-              );
-            }
+          if (fullParent) {
+            await this.restoreCustomerOrderStock(manager, fullParent);
           }
         }
 
-        await queryRunner.commitTransaction();
+        if (
+          parentOrder?.placedById &&
+          (status === ORDER_STATUS.SHIPPED || status === ORDER_STATUS.DELIVERED)
+        ) {
+          const customer = await this.usersRepository.findOne({
+            where: { id: parentOrder.placedById },
+          });
 
-        return this.getOrderById(saved.id, Roles.admin, supplierId);
+          if (customer) {
+            await this.mailService.sendOrderStatusEmail(
+              customer.email,
+              ORDER_STATUS_LABELS[status] || status,
+              saved.trackingNumber,
+            );
+          }
+        }
       }
 
-      // Non-dropship or no tracking number - still return updated order
       await queryRunner.commitTransaction();
+
       return this.getOrderById(saved.id, Roles.admin, supplierId);
     } catch (error) {
       await queryRunner.rollbackTransaction();
@@ -839,17 +848,25 @@ export class OrdersService {
         throw new BadRequestException('Cannot cancel shipped/delivered order');
       }
 
+      const isDropshipParcel =
+        order.isDropship && Boolean(order.parentOrderId);
+      const isRestockOrder =
+        order.source === ORDER_SOURCE.B2B && !order.isDropship;
+
       order.status = ORDER_STATUS.CANCELLED;
       const saved = await manager.save(Order, order);
 
-      const isWholesalePurchase = order.source === ORDER_SOURCE.B2B;
-      const items = (order.items ?? []).map((item) => ({
-        productId: item.productId,
-        quantity: item.quantity,
-      }));
+      const items = (order.items ?? [])
+        .filter((item) => item.productId)
+        .map((item) => ({
+          productId: item.productId!,
+          quantity: item.quantity,
+        }));
 
-      for (const item of items) {
-        if (item.productId) {
+      if (isRestockOrder) {
+        // Закупівля в постачальника резервує його stock при створенні,
+        // тому повертаємо саме stock постачальника.
+        for (const item of items) {
           await manager.increment(
             Product,
             { id: item.productId },
@@ -857,19 +874,55 @@ export class OrdersService {
             item.quantity,
           );
         }
+      } else if (!isDropshipParcel) {
+        // Клієнтське B2C-замовлення зменшувало лише virtual_stock магазину,
+        // а не stock постачальника.
+        await this.restoreCustomerOrderStock(manager, order);
       }
 
-      if (
-        order.source === ORDER_SOURCE.B2C &&
-        order.dropshipperId &&
-        Number(order.profit) > 0
-      ) {
-        await manager.decrement(
-          User,
-          { id: order.dropshipperId },
-          'balance',
-          Number(order.profit),
+      // Якщо скасовують посилку постачальника — перераховуємо стан
+      // клієнтського замовлення. Коли скасовано останню активну посилку,
+      // замовлення теж стає скасованим, а залишки й баланс повертаються.
+      if (isDropshipParcel) {
+        const parent = await this.recomputeParentOrder(
+          manager,
+          order.parentOrderId!,
         );
+
+        if (parent?.status === ORDER_STATUS.CANCELLED) {
+          const fullParent = await manager.findOne(Order, {
+            where: { id: parent.id },
+            relations: { items: true },
+          });
+
+          if (fullParent) {
+            await this.restoreCustomerOrderStock(manager, fullParent);
+          }
+        }
+      }
+
+      // Скасування клієнтського замовлення має скасувати й посилки
+      // постачальників, інакше вони продовжать відправляти товар.
+      if (!isDropshipParcel && order.source === ORDER_SOURCE.B2C) {
+        const parcels = await manager.find(Order, {
+          where: { parentOrderId: order.id },
+        });
+
+        for (const parcel of parcels) {
+          if (
+            parcel.status === ORDER_STATUS.CANCELLED ||
+            parcel.status === ORDER_STATUS.SHIPPED ||
+            parcel.status === ORDER_STATUS.DELIVERED
+          ) {
+            continue;
+          }
+
+          parcel.status = ORDER_STATUS.CANCELLED;
+          await manager.save(Order, parcel);
+        }
+
+        order.trackingNumber = null;
+        await manager.save(Order, order);
       }
 
       await queryRunner.commitTransaction();
@@ -881,6 +934,106 @@ export class OrdersService {
     } finally {
       await queryRunner.release();
     }
+  }
+
+  /**
+   * Повернути залишки й баланс для скасованого клієнтського замовлення.
+   * Викликається при скасуванні B2C-замовлення та коли скасовано
+   * останню активну посилку постачальника.
+   */
+  private async restoreCustomerOrderStock(
+    manager: EntityManager,
+    order: Order,
+  ): Promise<void> {
+    if (!order.storeId) {
+      return;
+    }
+
+    const items = (order.items ?? [])
+      .filter((item) => item.productId)
+      .map((item) => ({
+        productId: item.productId!,
+        quantity: item.quantity,
+      }));
+
+    if (items.length > 0) {
+      await this.storeProductsService.incrementVirtualStock(
+        order.storeId,
+        items,
+      );
+    }
+
+    if (order.dropshipperId && Number(order.profit) > 0) {
+      await manager.decrement(
+        User,
+        { id: order.dropshipperId },
+        'balance',
+        Number(order.profit),
+      );
+    }
+  }
+
+  /**
+   * Перерахувати агрегований стан клієнтського замовлення з його
+   * посилок постачальників: трек-номери та статус.
+   */
+  private async recomputeParentOrder(
+    manager: EntityManager,
+    parentOrderId: string,
+  ): Promise<Order | null> {
+    const parent = await manager.findOne(Order, {
+      where: { id: parentOrderId },
+    });
+
+    if (!parent || parent.status === ORDER_STATUS.CANCELLED) {
+      return parent;
+    }
+
+    const parcels = await manager.find(Order, {
+      where: { parentOrderId: parent.id },
+      order: { createdAt: 'ASC' },
+    });
+
+    if (parcels.length === 0) {
+      return parent;
+    }
+
+    const trackingNumbers = parcels
+      .map((parcel) => parcel.trackingNumber?.trim())
+      .filter((value): value is string => Boolean(value));
+
+    parent.trackingNumber =
+      trackingNumbers.length > 0 ? trackingNumbers.join(', ') : null;
+
+    const active = parcels.filter(
+      (parcel) => parcel.status !== ORDER_STATUS.CANCELLED,
+    );
+
+    if (active.length === 0) {
+      parent.status = ORDER_STATUS.CANCELLED;
+    } else if (
+      active.every((parcel) => parcel.status === ORDER_STATUS.DELIVERED)
+    ) {
+      parent.status = ORDER_STATUS.DELIVERED;
+    } else if (
+      active.every(
+        (parcel) =>
+          parcel.status === ORDER_STATUS.SHIPPED ||
+          parcel.status === ORDER_STATUS.DELIVERED,
+      )
+    ) {
+      parent.status = ORDER_STATUS.SHIPPED;
+    } else if (
+      active.some(
+        (parcel) =>
+          parcel.status === ORDER_STATUS.SHIPPED ||
+          parcel.status === ORDER_STATUS.DELIVERED,
+      )
+    ) {
+      parent.status = ORDER_STATUS.PROCESSING;
+    }
+
+    return manager.save(Order, parent);
   }
 
   async remove(orderId: string, userId: string, role: Roles): Promise<Order> {

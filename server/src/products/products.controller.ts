@@ -19,7 +19,6 @@ import { UpdateProductDto } from './dto/update-product.dto';
 import { ImportPricesDto } from './dto/import-prices.dto';
 import { GetProductQueryDto } from './dto/get-product-query.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { Roles as Role } from '../utils/roles';
@@ -32,11 +31,11 @@ export class ProductsController {
   ) {}
 
   /**
-   * Публічний каталог — це вітрина магазину (за замовчуванням або того,
-   * у якому обслуговується покупець). Оптові ціни й постачальник
-   * показуються лише дропшиперу, постачальнику та адміну.
+   * Каталог магазину. Доступний лише авторизованим користувачам:
+   * гість не має жодного магазину, тому не повинен бачити чужий
+   * каталог «за замовчуванням». Гостьові покупки — тільки через
+   * пряме посилання вітрини конкретного продавця.
    */
-  @Public()
   @Get()
   async findAll(
     @Query() query: GetProductQueryDto,
@@ -70,7 +69,6 @@ export class ProductsController {
     return this.priceImportService.apply(user.id, dto.csv);
   }
 
-  @Public()
   @Get(':id')
   async findOne(
     @Param('id', ParseUUIDPipe) id: string,
