@@ -35,7 +35,6 @@ import { UsersService } from '../users/users.service';
 import { MailService } from '../mail/mail.service';
 import { CreateCustomerDto } from '../users/dto/create-customer.dto';
 import { StoreProductsService } from '../store-products/store-products.service';
-import { OwnProductsService } from '../own-products/own-products.service';
 
 interface LanAddress {
   label: string;
@@ -89,7 +88,6 @@ export class StorefrontService implements OnModuleDestroy {
     private readonly usersService: UsersService,
     private readonly mailService: MailService,
     private readonly storeProductsService: StoreProductsService,
-    private readonly ownProductsService: OwnProductsService,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
@@ -322,8 +320,6 @@ export class StorefrontService implements OnModuleDestroy {
           const markup = normalizeMarkup(store.markupPercent);
           // Товари постачальників, призначені магазину
           const assignedLinks = await this.storeProductsService.findAssignedForStore(store.id);
-          // Власні товари дропшипера
-          const ownProducts = await this.ownProductsService.findActiveForStore(store.id);
 
           res.setHeader('Cache-Control', 'no-store');
           res.json({
@@ -332,32 +328,21 @@ export class StorefrontService implements OnModuleDestroy {
               slug: store.slug,
               description: store.description,
             },
-            products: [
-              ...assignedLinks.map((link) => ({
-                id: link.product.id,
-                name: link.product.name,
-                description: link.product.description,
-                image: link.product.images?.[0] ?? null,
-                retailPrice: link.retailPrice !== null
-                  ? Number(link.retailPrice)
-                  : resolveRetailPriceFor(
-                      link.product.wholesalePrice,
-                      markup,
-                      store.markupRules,
-                    ),
-                stock: link.virtualStock,
-                categoryName: link.product.category?.name ?? null,
-              })),
-              ...ownProducts.map((own) => ({
-                id: own.id,
-                name: own.name,
-                description: own.description,
-                image: own.images?.[0] ?? null,
-                retailPrice: Number(own.retailPrice),
-                stock: own.stock,
-                categoryName: own.category?.name ?? null,
-              })),
-            ],
+            products: assignedLinks.map((link) => ({
+              id: link.product.id,
+              name: link.product.name,
+              description: link.product.description,
+              image: link.product.images?.[0] ?? null,
+              retailPrice: link.retailPrice !== null
+                ? Number(link.retailPrice)
+                : resolveRetailPriceFor(
+                    link.product.wholesalePrice,
+                    markup,
+                    store.markupRules,
+                  ),
+              stock: link.virtualStock,
+              categoryName: link.product.category?.name ?? null,
+            })),
           });
         } catch (error) {
           this.fail(res, error, 'products');

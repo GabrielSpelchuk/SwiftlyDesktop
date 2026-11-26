@@ -28,7 +28,7 @@ export function DesktopTitlebar() {
       <div className="desktop-titlebar__right">
         <span className="desktop-titlebar__status">
           <span className="desktop-titlebar__dot" />
-          Локальна база · SQLite
+          PostgreSQL · Swiftly Desktop
         </span>
         {version && <span className="desktop-titlebar__version">{version}</span>}
         <button

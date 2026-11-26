@@ -7,9 +7,16 @@
   border-bottom: 1px solid var(--border);
 }
 .home__hero .container {
-  display: grid; grid-template-columns: 1fr 1fr;
-  gap: 60px; align-items: center;
-  padding-top: 60px; padding-bottom: 60px;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 60px 24px;
+}
+.home__hero-inner {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 60px;
+  align-items: center;
 }
 .home__hero-tag {
   display: inline-block;
@@ -45,6 +52,25 @@
   transition: color var(--transition);
 }
 .home__cta-secondary:hover { color: var(--accent); }
+
+.home__hero-actions--logged-in {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
+}
+.home__hero-welcome {
+  font-size: 15px;
+  color: var(--text);
+  margin: 4px 0 8px;
+}
+.home__hero-actions--logged-in .home__cta-secondary {
+  color: var(--text);
+  font-weight: 500;
+}
+.home__hero-actions--logged-in .home__cta-secondary:hover {
+  color: var(--accent);
+}
 
 .home__hero-visual { display: flex; justify-content: flex-end; }
 .home__panel {
@@ -112,5 +138,4 @@
   .home__hero .container { grid-template-columns: 1fr; }
   .home__hero-visual { display: none; }
   .home__features-grid { grid-template-columns: 1fr 1fr; }
-  .home__roles { grid-template-columns: 1fr; }
 }

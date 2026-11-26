@@ -156,7 +156,17 @@ export function buildInvoiceHtml(order) {
     <div class="bottom">
       <div class="meta">
         <div>Статус: <b>${escapeHtml(ORDER_STATUS_LABELS[order.status] || order.status)}</b></div>
-        ${order.trackingNumber ? `<div>Трек-номер: <b>${escapeHtml(order.trackingNumber)}</b></div>` : ''}
+        ${order.trackingNumber
+          ? order.trackingNumber
+              .split(',')
+              .map((tracking) => tracking.trim())
+              .filter(Boolean)
+              .map(
+                (tracking, index, all) =>
+                  `<div>Трек-номер${all.length > 1 ? ` ${index + 1}` : ''}: <b>${escapeHtml(tracking)}</b></div>`,
+              )
+              .join('')
+          : ''}
         ${order.deliveryProvider === 'novaposhta'
           ? `<div>Доставка: <b>Нова Пошта · ${order.deliveryType === 'postomat' ? 'поштомат' : 'відділення'}</b></div>`
           : '<div>Доставка: <b>ручна адреса</b></div>'}

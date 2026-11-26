@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -13,6 +13,7 @@ import { Navbar }       from './components/layout/Navbar';
 import { Footer }       from './components/layout/Footer';
 import { DesktopTitlebar } from './components/layout/DesktopTitlebar';
 import { PrivateRoute } from './components/layout/PrivateRoute';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { isDesktop } from './utils/desktop';
 
 import { HomePage }           from './pages/public/HomePage';
@@ -34,11 +35,12 @@ import { AdminDashboard }       from './pages/dashboard/AdminDashboard';
 import { ProductFormPage }      from './pages/dashboard/ProductFormPage';
 import { ImportPricesPage }     from './pages/dashboard/ImportPricesPage';
 import { StoreSettingsPage }    from './pages/dashboard/StoreSettingsPage';
-import { OwnProductsPage }      from './pages/dashboard/OwnProductsPage';
+import { StoreProductsPage }    from './pages/dashboard/StoreProductsPage';
 
 function AppRoutes() {
   const dispatch = useDispatch();
   const { isLoggedIn } = useAuth();
+  const location = useLocation();
 
   useEffect(() => { dispatch(refreshThunk()); }, [dispatch]);
   useEffect(() => { if (isLoggedIn) dispatch(fetchCart()); }, [isLoggedIn, dispatch]);
@@ -54,11 +56,12 @@ function AppRoutes() {
       <DesktopTitlebar />
       <Navbar />
       <main style={{ flex: 1 }}>
+        <ErrorBoundary key={location.pathname}>
         <Routes>
           {/* Public */}
           <Route path="/"                  element={<HomePage />} />
-          <Route path="/catalog"           element={<CatalogPage />} />
-          <Route path="/catalog/:id"       element={<ProductPage />} />
+          <Route path="/catalog"           element={<PrivateRoute><CatalogPage /></PrivateRoute>} />
+          <Route path="/catalog/:id"       element={<PrivateRoute><ProductPage /></PrivateRoute>} />
           <Route path="/login"             element={<LoginPage />} />
           <Route path="/register"          element={<RegisterPage />} />
           <Route path="/activate/:token"   element={<ActivatePage />} />
@@ -84,8 +87,8 @@ function AppRoutes() {
             element={<PrivateRoute roles={['dropshipper']}><DropshipperDashboard /></PrivateRoute>} />
           <Route path="/dashboard/dropshipper/store"
             element={<PrivateRoute roles={['dropshipper']}><StoreSettingsPage /></PrivateRoute>} />
-          <Route path="/dashboard/dropshipper/own-products"
-            element={<PrivateRoute roles={['dropshipper']}><OwnProductsPage /></PrivateRoute>} />
+          <Route path="/dashboard/dropshipper/store/products"
+            element={<PrivateRoute roles={['dropshipper']}><StoreProductsPage /></PrivateRoute>} />
           <Route path="/dashboard/admin"
             element={<PrivateRoute roles={['admin']}><AdminDashboard /></PrivateRoute>} />
 
@@ -97,6 +100,7 @@ function AppRoutes() {
             </div>
           } />
         </Routes>
+        </ErrorBoundary>
       </main>
       <Footer />
       <ToastContainer position="bottom-right" autoClose={3000} theme="dark" />

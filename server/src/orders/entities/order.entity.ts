@@ -107,6 +107,15 @@ export class Order {
   @Column({ name: 'b2b_order_id', type: 'uuid', nullable: true })
   b2bOrderId!: string | null;
 
+  /**
+   * ID батьківського B2C-замовлення для автоматично створених B2B-замовлень
+   * постачальникам. Одне B2C-замовлення може мати кілька таких дітей, якщо
+   * товари в кошику належать різним постачальникам.
+   */
+  @Column({ name: 'parent_order_id', type: 'uuid', nullable: true })
+  @Index()
+  parentOrderId!: string | null;
+
   @Column({ type: 'text', nullable: true })
   notes!: string | null;
 
@@ -166,12 +175,12 @@ export class Order {
   @JoinColumn({ name: 'dropshipper_id' })
   dropshipper!: User | null;
 
-  @Column({ name: 'supplier_id', type: 'varchar' })
-  supplierId!: string;
+  @Column({ name: 'supplier_id', type: 'varchar', nullable: true })
+  supplierId!: string | null;
 
   @ManyToOne(() => User, (user) => user.supplierOrders, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'supplier_id' })
-  supplier!: User;
+  supplier!: User | null;
 
   @OneToMany(() => OrderItem, (orderItem) => orderItem.order, {
     cascade: true,

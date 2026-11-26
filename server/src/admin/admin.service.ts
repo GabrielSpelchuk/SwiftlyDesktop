@@ -7,7 +7,10 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity';
+import { Order } from '../orders/entities/order.entity';
 import { Roles } from '../utils/roles';
+import { ORDER_SOURCE } from '../utils/orderSource';
+import { ORDER_STATUS } from '../utils/orderStatus';
 import { DROPSHIPPER_REVIEW_STATUS } from './dto/review-dropshipper.dto';
 import { StoresService } from '../stores/stores.service';
 
@@ -16,6 +19,8 @@ export class AdminService {
   constructor(
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
+    @InjectRepository(Order)
+    private readonly ordersRepository: Repository<Order>,
     private readonly storesService: StoresService,
   ) {}
 
@@ -133,6 +138,52 @@ export class AdminService {
           ? 'Dropshipper approved'
           : 'Dropshipper rejected',
       user,
+    };
+  }
+
+  async findAllOrders(params: {
+    source?: 'b2b' | 'b2c';
+    status?: string;
+    search?: string;
+    limit?: number;
+    page?: number;
+  }): Promise<{ orders: Order[]; total: number; page: number; totalPages: number }> {
+    const { source, status, search, limit = 20, page = 1 } = params;
+
+    const query = this.ordersRepository.createQueryBuilder('order')
+      .leftJoinAndSelect('order.placedBy', 'placedBy')
+      .leftJoinAndSelect('order.supplier', 'supplier')
+      .leftJoinAndSelect('order.store', 'store')
+      .leftJoinAndSelect('order.items', 'items')
+      .leftJoinAndSelect('items.product', 'product')
+      .orderBy('order.createdAt', 'DESC');
+
+    if (source) {
+      query.andWhere('order.source = :source', { source });
+    }
+
+    if (status) {
+      query.andWhere('order.status = :status', { status });
+    }
+
+    if (search) {
+      query.andWhere(
+        '(order.id ILIKE :search OR order.customerName ILIKE :search OR order.customerPhone ILIKE :search)',
+        { search: `%${search}%` },
+      );
+    }
+
+    const total = await query.getCount();
+
+    query.skip((page - 1) * limit).take(limit);
+
+    const orders = await query.getMany();
+
+    return {
+      orders,
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
     };
   }
 }

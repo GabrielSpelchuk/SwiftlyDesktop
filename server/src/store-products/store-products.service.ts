@@ -20,10 +20,17 @@ export interface AssignProductsDto {
 }
 
 export interface UpdateVirtualStockDto {
-  virtualStock: number;
+  virtualStock?: number;
   incomingStock?: number; // Очікуваний надходження
-  retailPrice?: number; // Опціонально: оновити фіксовану ціну
+  retailPrice?: number | null; // Опціонально: оновити фіксовану ціну (null — прибрати)
   reorderPoint?: number; // Точка повторного замовлення
+}
+
+/** Безпечно приводить значення з тіла запиту до невід'ємного цілого. */
+function toNonNegativeInt(value: unknown): number {
+  const parsed = Number(value);
+
+  return Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0;
 }
 
 @Injectable()
@@ -99,7 +106,9 @@ export class StoreProductsService {
         link = this.storeProductRepo.create({
           storeId,
           productId: product.id,
-          virtualStock: dto.virtualStock ?? 0,
+          // Стартовий віртуальний залишок дорівнює залишку постачальника,
+          // інакше щойно доданий товар неможливо продати (0 → недоступний).
+          virtualStock: dto.virtualStock ?? product.stock ?? 0,
           incomingStock: dto.incomingStock ?? 0,
           reorderPoint: dto.reorderPoint ?? 0,
           retailPrice: dto.retailPrice ?? null,
@@ -132,15 +141,18 @@ export class StoreProductsService {
       throw new NotFoundException('Товар не призначено цьому магазину');
     }
 
-    link.virtualStock = Math.max(0, dto.virtualStock);
+    if (dto.virtualStock !== undefined) {
+      link.virtualStock = toNonNegativeInt(dto.virtualStock);
+    }
     if (dto.incomingStock !== undefined) {
-      link.incomingStock = Math.max(0, dto.incomingStock);
+      link.incomingStock = toNonNegativeInt(dto.incomingStock);
     }
     if (dto.reorderPoint !== undefined) {
-      link.reorderPoint = Math.max(0, dto.reorderPoint);
+      link.reorderPoint = toNonNegativeInt(dto.reorderPoint);
     }
     if (dto.retailPrice !== undefined) {
-      link.retailPrice = dto.retailPrice;
+      const price = dto.retailPrice === null ? null : Number(dto.retailPrice);
+      link.retailPrice = price !== null && Number.isFinite(price) ? Math.max(0, price) : null;
     }
     return this.storeProductRepo.save(link);
   }
@@ -193,14 +205,19 @@ export class StoreProductsService {
     storeId: string,
     productId: string,
     quantity: number,
-  ): Promise<{ available: boolean; virtualStock: number; supplierStock?: number }> {
+  ): Promise<{
+    available: boolean;
+    virtualStock: number;
+    supplierStock?: number;
+    retailPrice: number | null;
+  }> {
     const link = await this.storeProductRepo.findOne({
       where: { storeId, productId, isActive: true },
       relations: { product: true },
     });
 
     if (!link) {
-      return { available: false, virtualStock: 0 };
+      return { available: false, virtualStock: 0, retailPrice: null };
     }
 
     const supplierStock = link.product?.stock ?? 0;
@@ -209,6 +226,7 @@ export class StoreProductsService {
       available: link.virtualStock >= quantity,
       virtualStock: link.virtualStock,
       supplierStock,
+      retailPrice: link.retailPrice !== null ? Number(link.retailPrice) : null,
     };
   }
 

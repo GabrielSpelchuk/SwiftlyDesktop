@@ -845,6 +845,7 @@ export function renderStorefrontPage(): string {
         '<p>Магазин отримав його й зв’яжеться з вами для підтвердження.</p>' +
         '<div class="num">№ ' + escapeHtml(String(order.id).slice(0, 8).toUpperCase()) + '</div>' +
         '<p style="margin-top:12px">Сума: <strong>' + money(order.total) + '</strong></p>' +
+        '<p style="margin-top:6px;font-size:12px">Якщо товари з різних складів, вони можуть прибути окремими посилками.</p>' +
         '<button type="button" class="again" data-close>Продовжити покупки</button>' +
       '</div>';
     state.cart = {};

@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Query,
 } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import { ReviewDropshipperDto } from './dto/review-dropshipper.dto';
@@ -51,5 +52,16 @@ export class AdminController {
     @Body() dto: ReviewDropshipperDto,
   ) {
     return this.adminService.reviewDropshipper(id, dto.status);
+  }
+
+  @Get('orders')
+  findAllOrders(
+    @Query('source') source?: 'b2b' | 'b2c',
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+    @Query('limit') limit?: number,
+    @Query('page') page?: number,
+  ) {
+    return this.adminService.findAllOrders({ source, status, search, limit, page });
   }
 }

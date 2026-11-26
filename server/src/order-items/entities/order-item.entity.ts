@@ -47,12 +47,12 @@ export class OrderItem {
   @JoinColumn({ name: 'order_id' })
   order!: Order;
 
-  @Column({ name: 'product_id', type: 'varchar' })
-  productId!: string;
+  @Column({ name: 'product_id', type: 'varchar', nullable: true })
+  productId!: string | null;
 
   @ManyToOne(() => Product)
   @JoinColumn({ name: 'product_id' })
-  product!: Product;
+  product!: Product | null;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;

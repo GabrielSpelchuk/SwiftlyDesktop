@@ -35,3 +35,8 @@ export const ROLE_LABELS = {
   dropshipper: 'Дропшипер',
   customer: 'Покупець',
 };
+
+export const ORDER_SOURCE_LABELS = {
+  b2c: 'B2C (роздріб)',
+  b2b: 'B2B (опт/дропшип)',
+};

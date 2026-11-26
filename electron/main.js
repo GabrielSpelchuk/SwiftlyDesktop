@@ -32,8 +32,15 @@ const APP_NAME = 'Swiftly';
 const APP_ID = 'com.swiftly.desktop';
 const DEFAULT_PORT = 3005;
 const IS_SMOKE_TEST = process.argv.includes('--smoke-test');
+const IS_E2E = process.argv.includes('--e2e');
 const DEV_URL = process.env.ELECTRON_START_URL || '';
 const IS_DEV = Boolean(DEV_URL);
+
+// Ізольована директорія даних для e2e: не чіпаємо реальний профіль,
+// cookie, localStorage і config.json користувача.
+if (process.env.SWIFTLY_USER_DATA_DIR) {
+  app.setPath('userData', process.env.SWIFTLY_USER_DATA_DIR);
+}
 
 let mainWindow = null;
 let serverHandle = null;
@@ -717,26 +724,16 @@ async function runSmokeTest(healthUrl, appUrl) {
       })()
     `);
 
-    // SPA-навігація в каталог — перевіряємо дані з локальної бази.
-    await script(`
-      (() => {
-        const link = document.querySelector('a[href="/catalog"]');
-        if (link) link.click();
-        return Boolean(link);
-      })()
-    `);
-
-    const catalogCode = `
+    // Гість не повинен бачити глобальний каталог: у застосунку він
+    // не прив'язаний до жодного магазину, тому каталог доступний лише
+    // за прямим посиланням вітрини конкретного продавця.
+    const guest = await script(`
       (() => ({
         url: location.pathname,
-        page: Boolean(document.querySelector('.catalog-page')),
-        cards: document.querySelectorAll('.product-card').length,
-        heading: document.querySelector('.catalog-page__title')?.textContent ?? null,
+        catalogLinks: document.querySelectorAll('a[href="/catalog"]').length,
+        loginLink: Boolean(document.querySelector('.navbar a[href="/login"]')),
       }))()
-    `;
-
-    const catalogue = await poll(catalogCode, (state) => state.cards > 0);
-    const catalogueShot = await shot('smoke-catalog.png');
+    `);
 
     // Вхід адміністратором — перевіряємо cookie, Redux і рендер панелі.
     await script(`
@@ -807,6 +804,28 @@ async function runSmokeTest(healthUrl, appUrl) {
     );
 
     const dashboardShot = await shot('smoke-dashboard.png');
+
+    // Каталог доступний лише авторизованому користувачу — перевіряємо
+    // SPA-навігацію та дані з локальної бази вже після входу.
+    await script(`
+      (() => {
+        const link = document.querySelector('a[href="/catalog"]');
+        if (link) link.click();
+        return Boolean(link);
+      })()
+    `);
+
+    const catalogCode = `
+      (() => ({
+        url: location.pathname,
+        page: Boolean(document.querySelector('.catalog-page')),
+        cards: document.querySelectorAll('.product-card').length,
+        heading: document.querySelector('.catalog-page__title')?.textContent ?? null,
+      }))()
+    `;
+
+    const catalogue = await poll(catalogCode, (state) => state.cards > 0);
+    const catalogueShot = await shot('smoke-catalog.png');
 
     // Перемикаємось між ролями без форми входу: логін через API ставить
     // refresh-cookie, а accessToken у localStorage відновлює Redux після
@@ -1072,6 +1091,7 @@ async function runSmokeTest(healthUrl, appUrl) {
         appUrl,
         health,
         renderer,
+        guest,
         catalogue,
         dashboard,
         importPage,
@@ -1106,6 +1126,8 @@ async function runSmokeTest(healthUrl, appUrl) {
 
     const failed =
       errors.length > 0 ||
+      guest.catalogLinks !== 0 ||
+      !guest.loginLink ||
       !catalogue.page ||
       catalogue.cards === 0 ||
       dashboard.url !== '/dashboard/admin' ||
@@ -1147,7 +1169,7 @@ async function bootstrap() {
 
   // Тест має стартувати з чистого профілю: інакше збережені cookie
   // попереднього запуску приховують форму входу.
-  if (IS_SMOKE_TEST) {
+  if (IS_SMOKE_TEST || IS_E2E) {
     await session.defaultSession.clearStorageData();
   }
 
@@ -1176,6 +1198,28 @@ async function bootstrap() {
   saveConfig(config);
 
   createWindow(config, serverUrl);
+
+  if (IS_E2E) {
+    const { runE2E } = require('./e2e');
+    const result = await runE2E({
+      app,
+      mainWindow,
+      appUrl: serverUrl,
+    });
+
+    quitting = true;
+
+    if (serverHandle) {
+      await Promise.race([
+        serverHandle.close().catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, 3_000)),
+      ]);
+      serverHandle = null;
+    }
+
+    app.exit(result.ok ? 0 : 1);
+    return;
+  }
 
   if (IS_SMOKE_TEST) {
     await runSmokeTest(`${serverUrl}/api/health`, serverUrl);

@@ -46,7 +46,12 @@ export async function seedIfEmpty(dataSource: DataSource): Promise<boolean> {
     { email: 'admin@swiftly.com', name: 'Адмін', role: Roles.admin },
     {
       email: 'supplier@swiftly.com',
-      name: 'Постачальник',
+      name: 'ТОВ "ЕлектроТорг"',
+      role: Roles.supplier,
+    },
+    {
+      email: 'supplier2@swiftly.com',
+      name: 'ФОП МодаСтиль',
       role: Roles.supplier,
     },
     {
@@ -121,23 +126,34 @@ export async function seedIfEmpty(dataSource: DataSource): Promise<boolean> {
     );
   }
 
-  const supplier = created.get(Roles.supplier)!;
+  const supplier1 = created.get(Roles.supplier)!;
+  const supplier2 = await users.findOne({ where: { email: 'supplier2@swiftly.com' } });
   const categoryBySlug = new Map(
     createdCategories.map((category) => [category.slug, category]),
   );
 
-  const catalogue: Array<[string, string, number, number, string, string]> = [
+  // Товари від першого постачальника (ЕлектроТорг) — електроніка
+  const electronicsCatalogue: Array<[string, string, number, number, string, string]> = [
     ['WH-1001', 'Бездротові навушники', 45, 25, 'Бездротові навушники з активним шумозаглушенням', 'electronics'],
     ['WH-1002', 'Смарт-годинник', 90, 15, 'Смарт-годинник із пульсометром і GPS', 'electronics'],
+    ['WH-1007', 'Портативна колонка', 35, 20, 'Bluetooth колонка з басом, 10 год автономності', 'electronics'],
+    ['WH-1008', 'Зарядний пристрій 65W', 22, 30, 'GaN зарядка USB-C PD 3.0', 'electronics'],
+  ];
+
+  // Товари від другого постачальника (МодаСтиль) — одяг та побут
+  const fashionCatalogue: Array<[string, string, number, number, string, string]> = [
     ['WH-1003', 'Бігові кросівки', 30, 40, 'Легкі бігові кросівки для щоденних тренувань', 'clothing'],
     ['WH-1004', 'Бавовняна футболка', 8, 80, 'Базова футболка зі 100% бавовни', 'clothing'],
+    ['WH-1009', 'Джинси чоловічі', 25, 50, 'Класичні джинси прямий крій', 'clothing'],
+    ['WH-1010', 'Худі жіноче', 20, 35, 'Тепле худі з капюшоном', 'clothing'],
     ['WH-1005', 'Керамічна чашка', 5, 60, 'Керамічна чашка 350 мл, ручна робота', 'home'],
     ['WH-1006', 'Ароматична свічка', 7, 35, 'Ароматична свічка з соєвого воску', 'beauty'],
   ];
 
   const createdProducts: Product[] = [];
 
-  for (const item of catalogue) {
+  // Створюємо товари від першого постачальника
+  for (const item of electronicsCatalogue) {
     const [sku, name, wholesale, stock, description, categorySlug] = item;
 
     createdProducts.push(
@@ -150,11 +166,34 @@ export async function seedIfEmpty(dataSource: DataSource): Promise<boolean> {
           stock,
           images: [],
           isActive: true,
-          supplierId: supplier.id,
+          supplierId: supplier1.id,
           categoryId: (categoryBySlug.get(categorySlug) ?? createdCategories[0]).id,
         }),
       ),
     );
+  }
+
+  // Створюємо товари від другого постачальника
+  if (supplier2) {
+    for (const item of fashionCatalogue) {
+      const [sku, name, wholesale, stock, description, categorySlug] = item;
+
+      createdProducts.push(
+        await products.save(
+          products.create({
+            sku,
+            name,
+            description,
+            wholesalePrice: wholesale,
+            stock,
+            images: [],
+            isActive: true,
+            supplierId: supplier2.id,
+            categoryId: (categoryBySlug.get(categorySlug) ?? createdCategories[0]).id,
+          }),
+        ),
+      );
+    }
   }
 
   // ── Призначення товарів магазину дропшипера ──────────────────────
@@ -222,7 +261,7 @@ export async function seedIfEmpty(dataSource: DataSource): Promise<boolean> {
       totalRetail,
       profit,
       placedById: options.placedBy.id,
-      supplierId: supplier.id,
+      supplierId: supplier1.id,
       storeId: store.id,
       dropshipperId: dropshipper.id,
       items: options.items.map((item) => ({

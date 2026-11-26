@@ -34,7 +34,16 @@ export function OrderCard({ order }) {
 
       {order.trackingNumber && (
         <div className="order-card__tracking">
-          Трек: <strong>{order.trackingNumber}</strong>
+          {order.trackingNumber
+            .split(',')
+            .map((tracking) => tracking.trim())
+            .filter(Boolean)
+            .map((tracking, index, all) => (
+              <div key={tracking}>
+                {all.length > 1 ? `Трек ${index + 1}: ` : 'Трек: '}
+                <strong>{tracking}</strong>
+              </div>
+            ))}
         </div>
       )}
 

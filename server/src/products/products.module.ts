@@ -7,10 +7,9 @@ import { Product } from './entities/product.entity';
 import { CartItem } from '../carts/entities/cart-item.entity';
 import { StoresModule } from '../stores/stores.module';
 import { StoreProductsModule } from '../store-products/store-products.module';
-import { OwnProductsModule } from '../own-products/own-products.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Product, CartItem]), StoresModule, StoreProductsModule, OwnProductsModule],
+  imports: [TypeOrmModule.forFeature([Product, CartItem]), StoresModule, StoreProductsModule],
   controllers: [ProductsController],
   providers: [ProductsService, PriceImportService],
   exports: [ProductsService],

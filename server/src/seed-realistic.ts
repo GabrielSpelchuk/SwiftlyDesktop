@@ -8,7 +8,6 @@ import { Product } from './products/entities/product.entity';
 import { Order } from './orders/entities/order.entity';
 import { Store } from './stores/entities/store.entity';
 import { StoreProduct } from './store-products/entities/store-product.entity';
-import { OwnProduct } from './own-products/entities/own-product.entity';
 import { OrderItem } from './order-items/entities/order-item.entity';
 import { Roles } from './utils/roles';
 import { ORDER_SOURCE } from './utils/orderSource';
@@ -31,14 +30,12 @@ export async function seedRealistic(dataSource: DataSource): Promise<boolean> {
   const orderItems = dataSource.getRepository(OrderItem);
   const stores = dataSource.getRepository(Store);
   const storeProducts = dataSource.getRepository(StoreProduct);
-  const ownProducts = dataSource.getRepository(OwnProduct);
 
   // ── ОЧИСТКА БАЗИ ДАНИХ ─────────────────────────────────────────────
   logger.log('Cleaning database...');
   await dataSource.query('DELETE FROM order_items');
   await dataSource.query('DELETE FROM orders');
   await dataSource.query('DELETE FROM store_products');
-  await dataSource.query('DELETE FROM own_products');
   await dataSource.query('DELETE FROM products');
   await dataSource.query('DELETE FROM categories');
   await dataSource.query('DELETE FROM stores');
@@ -321,34 +318,6 @@ export async function seedRealistic(dataSource: DataSource): Promise<boolean> {
         }),
       );
     }
-  }
-
-  // ── ВЛАСНІ ТОВАРИ ДРОПШИПЕРІВ (OwnProduct) ────────────────────────
-  const ownProductsData: Array<{ storeIndex: number; name: string; retailPrice: number; stock: number; description: string; categorySlug: string }> = [
-    { storeIndex: 0, name: 'Чохол для iPhone 15 Pro магнітний', retailPrice: 450, stock: 80, description: 'MagSafe сумісний, тонкий, захист камери', categorySlug: 'electronics' },
-    { storeIndex: 0, name: 'Кабель USB-C на USB-C 100W 2м', retailPrice: 320, stock: 150, description: 'PD 3.0, екранування, нлонове плетіння', categorySlug: 'electronics' },
-    { storeIndex: 1, name: 'Рюкзак міський водостійкий 20L', retailPrice: 1200, stock: 40, description: 'Ноутбук 15.6", водостійка тканина, USB порт', categorySlug: 'clothing' },
-    { storeIndex: 1, name: 'Кепка бейсболка унісекс бавовна', retailPrice: 280, stock: 100, description: 'Регулювання, дихаюча тканина, логотип вишивка', categorySlug: 'clothing' },
-    { storeIndex: 2, name: 'Набір постільної білизни сатин 3D', retailPrice: 1800, stock: 30, description: 'Європейське білизно, гіпоалергенне, не зморщується', categorySlug: 'home-garden' },
-    { storeIndex: 2, name: 'Свічка ароматична соєва "Лаванда-Ваніль"', retailPrice: 350, stock: 60, description: '40 год горіння, натуральні олії, скляна банка', categorySlug: 'home-garden' },
-  ];
-
-  for (const item of ownProductsData) {
-    const store = createdStores[item.storeIndex];
-    const category = categoryBySlug.get(item.categorySlug)!;
-    await ownProducts.save(
-      ownProducts.create({
-        storeId: store.id,
-        name: item.name,
-        description: item.description,
-        retailPrice: item.retailPrice,
-        stock: item.stock,
-        categoryId: category.id,
-        isActive: true,
-        images: [],
-        sku: `OWN-${randomBytes(4).toString('hex').toUpperCase()}`,
-      }),
-    );
   }
 
   // ── КЛІЄНТИ ───────────────────────────────────────────────────────
@@ -738,7 +707,6 @@ Categories: 8
 Products: 32
 Stores: 3
 StoreProducts: ~37
-OwnProducts: 6
 Orders: B2C=5, B2B dropship=4, B2B restock=3
 ===========================================
   `);

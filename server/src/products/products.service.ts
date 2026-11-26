@@ -21,7 +21,6 @@ import { UpdateProductDto } from './dto/update-product.dto';
 import { GetProductQueryDto } from './dto/get-product-query.dto';
 import { StoresService } from '../stores/stores.service';
 import { StoreProductsService } from '../store-products/store-products.service';
-import { OwnProductsService } from '../own-products/own-products.service';
 import { Roles } from '../utils/roles';
 import {
   DEFAULT_MARKUP_PERCENT,
@@ -32,16 +31,16 @@ import type { MarkupRule } from '../utils/pricing';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 
 /**
- * Що саме бачить відвідувач у каталозі.
+ * What exactly the viewer sees in the catalog.
  *
- * Роздрібна ціна ніде не зберігається — вона завжди рахується від оптової
- * ціни постачальника та націнки магазину. Через це постачальник фізично
- * не може «продати напряму» за свою ціну: роздріб визначає дропшипер.
+ * Retail price is never stored - it is always calculated from supplier
+ * wholesale price and store markup. Therefore supplier cannot physically
+ * "sell directly" at their price: retail is determined by dropshipper.
  */
 export interface ProductViewer {
   canSeeWholesale: boolean;
   canSeeSupplier: boolean;
-  /** true для ролей, які мають бачити роздрібну ціну (customer, dropshipper, admin). supplier — false. */
+  /** true for roles that should see retail price (customer, dropshipper, admin). supplier = false. */
   canSeeRetail: boolean;
   markupPercent: number;
   markupRules: MarkupRule[] | null;
@@ -58,13 +57,11 @@ export class ProductsService {
     private readonly cartItemsRepository: Repository<CartItem>,
     private readonly storesService: StoresService,
     private readonly storeProductsService: StoreProductsService,
-    private readonly ownProductsService: OwnProductsService,
   ) {}
 
   async viewerFor(user?: AuthUser): Promise<ProductViewer & { storeId?: string }> {
     const role = user?.role;
-    // Нова заявка дропшипера до схвалення адміністратором бачить лише
-    // роздрібні ціни, як звичайний покупець.
+    // Pending dropshipper sees only retail prices, like regular customer.
     const isPendingDropshipper =
       role === Roles.dropshipper && user?.isApproved === false;
     const canSeeWholesale =
@@ -73,8 +70,8 @@ export class ProductsService {
         role === Roles.supplier ||
         role === Roles.admin);
 
-    // Роздрібна ціна бачать усі, КРІМ постачальника.
-    // Гість, покупець, дропшипер, адмін — всі бачать роздріб.
+    // Retail price visible to everyone EXCEPT supplier.
+    // Guest, customer, dropshipper, admin - all see retail.
     const canSeeRetail = role !== Roles.supplier;
 
     const store = await this.storesService.resolveForUser(user);
@@ -85,7 +82,7 @@ export class ProductsService {
     return {
       canSeeWholesale,
       canSeeRetail,
-      // Покупець не бачить, у кого саме закуповується дропшипер.
+      // Customer doesn't see who dropshipper buys from.
       canSeeSupplier: canSeeWholesale,
       markupPercent,
       markupRules: store?.markupRules ?? null,
@@ -98,7 +95,7 @@ export class ProductsService {
       ...product,
     };
 
-    // Роздрібна ціна тільки для ролей, які її мають бачити
+    // Retail price only for roles that should see it
     if (viewer.canSeeRetail) {
       view.retailPrice = overrideRetailPrice ?? resolveRetailPriceFor(
         product.wholesalePrice,
@@ -114,35 +111,6 @@ export class ProductsService {
     if (!viewer.canSeeSupplier) {
       delete (view as Partial<Product>).supplier;
     }
-
-    return view;
-  }
-
-  private toOwnProductView(ownProduct: import('../own-products/entities/own-product.entity').OwnProduct, viewer: ProductViewer): ProductView {
-    // Власні товари не мають wholesalePrice/суплайера — показуємо тільки retailPrice
-    // wholesalePrice ставимо = retailPrice (прибуток дропшипера = повна ціна)
-    // supplierId ставимо порожній рядок (Product вимагає string)
-    // supplier: фіктивний об'єкт (Product вимагає User)
-    const dummySupplier = { id: '', email: '', name: 'Own Product' } as any;
-    const view: ProductView = {
-      id: ownProduct.id,
-      name: ownProduct.name,
-      description: ownProduct.description,
-      retailPrice: ownProduct.retailPrice,
-      wholesalePrice: ownProduct.retailPrice,
-      supplier: dummySupplier,
-      supplierId: '',
-      categoryId: ownProduct.categoryId,
-      images: ownProduct.images,
-      sku: ownProduct.sku,
-      stock: ownProduct.stock,
-      isActive: ownProduct.isActive,
-      createdAt: ownProduct.createdAt,
-      updatedAt: ownProduct.updatedAt,
-      category: ownProduct.category,
-      orderItems: [],
-      cartItems: [],
-    } as ProductView;
 
     return view;
   }
@@ -173,20 +141,16 @@ export class ProductsService {
 
     const where: FindOptionsWhere<Product> = { isActive: true };
 
-    // Якщо це дропшипер з магазином — показуємо лише призначені товари постачальників
+    // If dropshipper with store - show only assigned supplier products
     let assignedLinks: import('../store-products/entities/store-product.entity').StoreProduct[] = [];
     let assignedIds: string[] = [];
-    let ownProducts: import('../own-products/entities/own-product.entity').OwnProduct[] = [];
 
     if (viewer.storeId) {
       assignedLinks = await this.storeProductsService.findAssignedForStore(viewer.storeId);
       assignedIds = assignedLinks.map((l) => l.productId);
 
-      // Власні товари дропшипера
-      ownProducts = await this.ownProductsService.findActiveForStore(viewer.storeId);
-
-      if (assignedIds.length === 0 && ownProducts.length === 0) {
-        // Магазин порожній — повертаємо пустий результат
+      if (assignedIds.length === 0) {
+        // Store is empty - return empty result
         return {
           products: [],
           total: 0,
@@ -204,14 +168,13 @@ export class ProductsService {
     }
 
     if (search) {
-      // SQLite: LIKE нечутливий до регістру для латиниці, тому ILike
-      // (Postgres-специфічний) тут не потрібен.
+      // SQLite: LIKE is case-insensitive for Latin, so ILike (Postgres-specific) not needed.
       where.name = Like(`%${search}%`);
     }
 
-    // Фільтр ціни приходить у роздрібних цінах, а в базі лежить оптова.
-    // Якщо в магазині діють правила націнки, єдиного множника немає —
-    // тому фільтруємо в пам'яті після обчислення роздрібної ціни.
+    // Price filter comes in retail prices, but DB stores wholesale.
+    // If store has markup rules, no single multiplier exists -
+    // so filter in memory after calculating retail price.
     const hasMin = Number.isFinite(minPrice);
     const hasMax = Number.isFinite(maxPrice);
     const hasPriceFilter = hasMin || hasMax;
@@ -241,7 +204,7 @@ export class ProductsService {
       skip: filterInMemory ? undefined : (page - 1) * limit,
     });
 
-    // Мапа retailPrice з StoreProduct (якщо дропшипер задав фіксовану ціну)
+    // Map retailPrice from StoreProduct (if dropshipper set fixed price)
     const retailPriceMap = new Map<string, number>();
     for (const link of assignedLinks) {
       if (link.retailPrice !== null) {
@@ -251,19 +214,8 @@ export class ProductsService {
 
     let products = rows.map((product) => this.toView(product, viewer, retailPriceMap.get(product.id)));
 
-    // Додаємо власні товари
-    if (viewer.storeId) {
-      for (const own of ownProducts) {
-        // Фільтр категорії
-        if (categoryId && own.categoryId !== categoryId) continue;
-        // Фільтр пошуку
-        if (search && !own.name.toLowerCase().includes(search.toLowerCase())) continue;
-        products.push(this.toOwnProductView(own, viewer));
-      }
-    }
-
-    // Фільтр ціни в пам'яті (для обох типів товарів)
-    // Для поставщика retailPrice може бути undefined — фільтруємо за wholesalePrice
+    // In-memory price filter (for both product types)
+    // For supplier retailPrice may be undefined - filter by wholesalePrice
     if (filterInMemory) {
       products = products.filter(
         (product) => {
@@ -289,23 +241,16 @@ export class ProductsService {
   }
 
   async findById(id: string, viewer: ProductViewer): Promise<ProductView> {
-    // Спочатку шукаємо в Product (постачальника)
     const product = await this.productsRepository.findOne({
       where: { id, isActive: true },
       relations: { category: true, supplier: true },
     });
 
-    if (product) {
-      return this.toView(product, viewer);
+    if (!product) {
+      throw new NotFoundException(`Product with ID ${id} not found`);
     }
 
-    // Якщо не знайшли — шукаємо в OwnProduct (власні товари дропшиперів)
-    const ownProduct = await this.ownProductsService.findById(id);
-    if (ownProduct) {
-      return this.toOwnProductView(ownProduct, viewer);
-    }
-
-    throw new NotFoundException(`Product with ID ${id} not found`);
+    return this.toView(product, viewer);
   }
 
   async findBySupplier(
@@ -355,7 +300,7 @@ export class ProductsService {
     return this.toView(saved, viewer);
   }
 
-  /** SKU унікальний у межах одного постачальника (для імпорту прайсів). */
+  /** SKU unique per supplier (for price imports). */
   private async assertSkuAvailable(
     supplierId: string,
     sku: string | null,
@@ -375,11 +320,12 @@ export class ProductsService {
     }
 
     if (await query.getExists()) {
-      throw new BadRequestException('Товар із таким SKU вже існує');
+      throw new BadRequestException('Product with this SKU already exists');
     }
   }
 
-  async remove(id: string, supplierId: string): Promise<void> {    const product = await this.productsRepository.findOne({
+  async remove(id: string, supplierId: string): Promise<void> {
+    const product = await this.productsRepository.findOne({
       where: { id, supplierId },
     });
 
@@ -387,21 +333,21 @@ export class ProductsService {
       throw new NotFoundException('Product not found');
     }
 
-    // М'яке видалення: isActive = false, а не remove().
+    // Soft delete: isActive = false, not remove().
     //
-    // Жорстке видалення падало з 500, якщо товар був у кошику
-    // (FK на cart_items.product_id) або в історії замовлень
-    // (FK на order_items.product_id). А знищити історію замовлень
-    // не можна — це фінансовий документ.
+    // Hard delete would fail with 500 if product was in cart
+    // (FK on cart_items.product_id) or order history
+    // (FK on order_items.product_id). Cannot destroy order history
+    // - it's a financial document.
     //
-    // isActive вже існує в сутності, і всі запити каталогу
-    // фільтрують where: { isActive: true }, тож товар просто
-    // зникає з вітрини, але лишається в базі.
+    // isActive already exists in entity, and all catalog queries
+    // filter where: { isActive: true }, so product just disappears
+    // from storefront but remains in DB.
     product.isActive = false;
 
     await this.productsRepository.save(product);
 
-    // Кошик ефемерний — його можна почистити без жодних наслідків.
+    // Cart is ephemeral - can clean up without consequences.
     await this.cartItemsRepository.delete({ productId: id });
   }
 }

@@ -42,16 +42,6 @@ export const priceImportApi = {
   apply: (csv) => api.post('/products/import/apply', { csv }),
 };
 
-// ── Own Products (власні товари дропшипера) ─────────────
-export const ownProductsApi = {
-  getAll: () => api.get('/own-products/store/mine'),
-  getActive: () => api.get('/own-products/store/mine/active'),
-  getCategories: () => api.get('/categories'),
-  create: (data) => api.post('/own-products/store/mine', data),
-  update: (id, data) => api.patch(`/own-products/store/mine/${id}`, data),
-  remove: (id) => api.delete(`/own-products/store/mine/${id}`),
-};
-
 // ── Store (магазин дропшипера) ────────────────────────
 export const storeApi = {
   getMine: () => api.get('/stores/mine'),
@@ -66,6 +56,17 @@ export const storefrontApi = {
   getStatus: () => api.get('/storefront/status'),
   start: () => api.post('/storefront/start'),
   stop: () => api.post('/storefront/stop'),
+};
+
+// ── Store Products (товари магазину дропшипера) ────────
+export const storeProductsApi = {
+  getAssigned: (storeId) => api.get(`/store-products/assigned/${storeId}`),
+  getAvailable: (storeId) => api.get(`/store-products/available/${storeId}`),
+  assign: (storeId, data) => api.post(`/store-products/assign/${storeId}`, data),
+  updateVirtualStock: (storeId, productId, data) => api.patch(`/store-products/virtual-stock/${storeId}/${productId}`, data),
+  unassign: (storeId, productId) => api.post(`/store-products/unassign/${storeId}/${productId}`),
+  confirmReceipt: (storeId, data) => api.post(`/store-products/confirm-receipt/${storeId}`, data),
+  getReorderAlerts: (storeId) => api.get(`/store-products/reorder-alerts/${storeId}`),
 };
 
 // ── Довідники Нової Пошти ─────────────────────────────
@@ -114,4 +115,5 @@ export const adminApi = {
   getPendingDropshippers: () => api.get('/admin/dropshippers/pending'),
   reviewDropshipper: (userId, status) =>
     api.patch(`/admin/dropshippers/${userId}/review`, { status }),
+  getOrders: (params) => api.get('/admin/orders', { params }),
 };

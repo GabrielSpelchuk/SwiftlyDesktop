@@ -6,7 +6,7 @@ import { StatCard } from '../../components/dashboard/StatCard';
 import { OrderCard } from '../../components/orders/OrderCard';
 import { Spinner } from '../../components/common/Spinner';
 import { Button } from '../../components/common/Button';
-import { formatPrice, ORDER_STATUS_LABELS } from '../../utils/format';
+import { formatPrice } from '../../utils/format';
 import './Dashboard.css';
 
 export function DropshipperDashboard() {
@@ -85,13 +85,8 @@ export function DropshipperDashboard() {
           <h1 className="dashboard__title">Панель управління</h1>
         </div>
         <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-          <Link to="/dashboard/dropshipper/own-products">
-            <Button variant="secondary">📦 Власні товари</Button>
-          </Link>
-          <Link to="/dashboard/dropshipper/store">
-            <Button variant="secondary">⚙️ Магазин</Button>
-          </Link>
           <Link to="/catalog"><Button variant="primary">+ Нове замовлення</Button></Link>
+          <Link to="/dashboard/dropshipper/store/products"><Button variant="secondary">📦 Товари магазину</Button></Link>
         </div>
       </div>
 

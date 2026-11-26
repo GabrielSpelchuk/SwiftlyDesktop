@@ -52,7 +52,12 @@ export class OrdersController {
     @Body() updateOrderDto: UpdateOrderDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.ordersService.updateStatus(id, user.id, updateOrderDto);
+    return this.ordersService.updateStatus(
+      id,
+      user.id,
+      updateOrderDto.status,
+      updateOrderDto.trackingNumber,
+    );
   }
 
   @Delete(':id')
@@ -61,6 +66,6 @@ export class OrdersController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.ordersService.remove(id, user.id, user.role as Role);
+    return this.ordersService.cancelOrder(id, user.id, user.role as Role);
   }
 }

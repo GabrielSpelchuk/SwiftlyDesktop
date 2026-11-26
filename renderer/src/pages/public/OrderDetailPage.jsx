@@ -135,13 +135,76 @@ export function OrderDetailPage() {
               <div className="order-detail__info-row"><span>Місто</span><span>{order.deliveryCity}</span></div>
             )}
             <div className="order-detail__info-row"><span>Адреса</span><span>{order.customerAddress}</span></div>
-            {order.trackingNumber && (
+            {order.trackingNumber && !(order.shipments?.length > 0) && (
               <div className="order-detail__info-row">
                 <span>Трек-номер</span>
                 <strong style={{ color: 'var(--info)' }}>{order.trackingNumber}</strong>
               </div>
             )}
           </div>
+
+          {Array.isArray(order.shipments) && order.shipments.length > 0 && (
+            <div className="order-detail__section">
+              <div className="order-detail__section-title">
+                {isCustomer ? 'Ваші посилки' : 'Відправлення постачальників'}
+              </div>
+              <p style={{ color: 'var(--text-muted)', fontSize: 12.5, margin: '0 0 12px', lineHeight: 1.5 }}>
+                Товари з різних складів прибувають окремими посилками — у кожної свій трек-номер і статус.
+              </p>
+
+              {order.shipments.map((shipment, index) => (
+                <div
+                  key={shipment.id}
+                  style={{
+                    border: '1px solid var(--border)',
+                    borderRadius: 10,
+                    padding: 12,
+                    marginBottom: 10,
+                    background: 'var(--surface-1)',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                      marginBottom: 6,
+                    }}
+                  >
+                    <strong style={{ fontSize: 13 }}>
+                      Посилка {index + 1}
+                      {!isCustomer && shipment.supplier?.name
+                        ? ` · ${shipment.supplier.name}`
+                        : ''}
+                    </strong>
+                    <Badge color={ORDER_STATUS_COLORS[shipment.status] || '#888'}>
+                      {ORDER_STATUS_LABELS[shipment.status] || shipment.status}
+                    </Badge>
+                  </div>
+
+                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                    {(shipment.items || [])
+                      .map((item) => `${item.name} × ${item.quantity}`)
+                      .join(', ')}
+                  </div>
+
+                  <div className="order-detail__info-row" style={{ margin: 0 }}>
+                    <span>Трек-номер</span>
+                    <strong
+                      style={{
+                        color: shipment.trackingNumber ? 'var(--info)' : 'var(--text-muted)',
+                        fontSize: 13,
+                      }}
+                    >
+                      {shipment.trackingNumber || 'Ще не додано'}
+                    </strong>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="order-detail__sidebar">

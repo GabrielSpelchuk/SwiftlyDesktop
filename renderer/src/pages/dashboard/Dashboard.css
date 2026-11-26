@@ -71,3 +71,82 @@
 @media (max-width: 900px) {
   .dashboard__stats { grid-template-columns: 1fr 1fr; }
 }
+
+.dashboard__filters {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  align-items: flex-end;
+  padding: 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.dashboard__filters .field {
+  flex: 1;
+  min-width: 180px;
+}
+
+.dashboard__filters .field__label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.dashboard__pagination {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 20px;
+}
+
+/* Order source badges */
+.order-source--b2c {
+  background: rgba(91, 156, 246, 0.15);
+  color: #5B9CF6;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.order-source--b2b {
+  background: rgba(155, 123, 232, 0.15);
+  color: #9B7BE8;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.order-source--dropship {
+  background: rgba(245, 166, 35, 0.15);
+  color: #F5A623;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.dashboard__pagination {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 20px;
+}
+
+.dashboard__pagination button {
+  min-width: 80px;
+}

@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { analyticsApi, adminApi, categoryApi } from '../../api/services';
 import { StatCard } from '../../components/dashboard/StatCard';
 import { Spinner } from '../../components/common/Spinner';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
-import { formatPrice, ROLE_LABELS } from '../../utils/format';
+import { formatPrice, ROLE_LABELS, ORDER_STATUS_LABELS, ORDER_SOURCE_LABELS } from '../../utils/format';
 import { toast } from 'react-toastify';
 import './Dashboard.css';
 
@@ -19,6 +19,17 @@ export function AdminDashboard() {
   const [editingCategoryId, setEditingCategoryId] = useState(null);
   const [editingCategoryName, setEditingCategoryName] = useState('');
   const [pendingDropshippers, setPendingDropshippers] = useState([]);
+
+  // Orders tab state
+  const [orders, setOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersMeta, setOrdersMeta] = useState({ total: 0, totalPages: 1, page: 1 });
+  const [orderFilters, setOrderFilters] = useState({
+    source: '',
+    status: '',
+    search: '',
+    page: 1,
+  });
 
   const categoryErrorMessage = (err) =>
     err.response?.data?.message || 'Помилка операції з категорією';
@@ -38,7 +49,24 @@ export function AdminDashboard() {
       })
       .finally(() => setLoading(false));
   };
+
+  const loadOrders = () => {
+    setOrdersLoading(true);
+    adminApi.getOrders({ ...orderFilters, limit: 20 })
+      .then(({ data }) => {
+        setOrders(data.orders || []);
+        setOrdersMeta({
+          total: data.total || 0,
+          totalPages: data.totalPages || 1,
+          page: data.page || 1,
+        });
+      })
+      .catch(() => toast.error('Не вдалося завантажити замовлення'))
+      .finally(() => setOrdersLoading(false));
+  };
+
   useEffect(() => { loadData(); }, []);
+  useEffect(() => { if (activeTab === 'orders') loadOrders(); }, [activeTab, orderFilters]);
 
   const handleBlock = async (id, blocked) => {
     try {
@@ -120,7 +148,74 @@ export function AdminDashboard() {
     }
   };
 
+  const handleOrderFilterChange = (field, value) => {
+    setOrderFilters(prev => ({ ...prev, [field]: value, page: 1 }));
+  };
+
+  const handleOrderPageChange = (page) => {
+    setOrderFilters(prev => ({ ...prev, page }));
+  };
+
   if (loading) return <Spinner />;
+
+  // Render dropshipper list
+  const renderDropshippers = () => {
+    if (pendingDropshippers.length === 0) {
+      return <div className="dashboard__empty">Немає заявок на перевірку</div>;
+    }
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {pendingDropshippers.map((d) => (
+          <div
+            key={d.id}
+            style={{
+              border: '1px solid var(--border)',
+              borderRadius: 10,
+              padding: 20,
+              background: 'var(--surface)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
+              <div>
+                <strong>{d.name}</strong>
+                <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{d.email}</div>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <Button size="sm" onClick={() => handleReviewDropshipper(d.id, 'approve')}>
+                  Підтвердити
+                </Button>
+                <Button size="sm" variant="danger" onClick={() => handleReviewDropshipper(d.id, 'reject')}>
+                  Відхилити
+                </Button>
+              </div>
+            </div>
+            <div style={{ display: 'grid', gap: 8, fontSize: 14 }}>
+              <div><strong>Телефон:</strong> {d.phone || '—'}</div>
+              <div><strong>Канал продажів:</strong> {d.salesChannel || '—'}</div>
+              <div>
+                <strong>Магазин / сторінка:</strong> {' '}
+                {d.shopUrl ? (
+                  <span>
+                    <a href={d.shopUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>
+                      {d.shopUrl}
+                    </a>
+                  </span>
+                ) : (
+                  <span>—</span>
+                )}
+              </div>
+              <div>
+                <strong>Досвід / докази:</strong>
+                <p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap', color: 'var(--text-secondary)' }}>
+                  {d.experience || '—'}
+                </p>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
 
   return (
     <div className="dashboard container">
@@ -139,14 +234,17 @@ export function AdminDashboard() {
       </div>
 
       <div className="dashboard__tabs">
-        {['stats', 'dropshippers', 'users', 'categories'].map((t) => (
-          <button key={t} className={`dashboard__tab ${activeTab === t ? 'dashboard__tab--active' : ''}`} onClick={() => setActiveTab(t)}>
-            {{
-              stats: 'Статистика',
-              dropshippers: `Заявки дропшиперів${pendingDropshippers.length ? ` (${pendingDropshippers.length})` : ''}`,
-              users: 'Користувачі',
-              categories: 'Категорії',
-            }[t]}
+        {['stats', 'dropshippers', 'users', 'categories', 'orders'].map((t) => (
+          <button key={t} className={'dashboard__tab ' + (activeTab === t ? 'dashboard__tab--active' : '')} onClick={() => setActiveTab(t)}>
+            {
+              {
+                stats: 'Статистика',
+                dropshippers: 'Заявки дропшиперів' + (pendingDropshippers.length ? ' (' + pendingDropshippers.length + ')' : ''),
+                users: 'Користувачі',
+                categories: 'Категорії',
+                orders: 'Замовлення',
+              }[t]
+            }
           </button>
         ))}
       </div>
@@ -164,56 +262,7 @@ export function AdminDashboard() {
 
       {activeTab === 'dropshippers' && (
         <div className="dashboard__section">
-          {pendingDropshippers.length === 0 ? (
-            <div className="dashboard__empty">Немає заявок на перевірку</div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {pendingDropshippers.map((d) => (
-                <div
-                  key={d.id}
-                  style={{
-                    border: '1px solid var(--border)',
-                    borderRadius: 10,
-                    padding: 20,
-                    background: 'var(--surface)',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
-                    <div>
-                      <strong>{d.name}</strong>
-                      <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{d.email}</div>
-                    </div>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <Button size="sm" onClick={() => handleReviewDropshipper(d.id, 'approve')}>
-                        Підтвердити
-                      </Button>
-                      <Button size="sm" variant="danger" onClick={() => handleReviewDropshipper(d.id, 'reject')}>
-                        Відхилити
-                      </Button>
-                    </div>
-                  </div>
-                  <div style={{ display: 'grid', gap: 8, fontSize: 14 }}>
-                    <div><strong>Телефон:</strong> {d.phone || '—'}</div>
-                    <div><strong>Канал продажів:</strong> {d.salesChannel || '—'}</div>
-                    <div>
-                      <strong>Магазин / сторінка:</strong>{' '}
-                      {d.shopUrl ? (
-                        <a href={d.shopUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>
-                          {d.shopUrl}
-                        </a>
-                      ) : '—'}
-                    </div>
-                    <div>
-                      <strong>Досвід / докази:</strong>
-                      <p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap', color: 'var(--text-secondary)' }}>
-                        {d.experience || '—'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          {renderDropshippers()}
         </div>
       )}
 
@@ -295,6 +344,131 @@ export function AdminDashboard() {
           </div>
         </div>
       )}
+
+      {activeTab === 'orders' && (
+        <div className="dashboard__section">
+          <div className="dashboard__section-title">Замовлення</div>
+
+          <div className="dashboard__filters" style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 20, alignItems: 'flex-end', padding: 16, background: 'var(--surface-1)', border: '1px solid var(--border)', borderRadius: 8 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label className="field__label">Тип замовлення</label>
+              <select
+                value={orderFilters.source}
+                onChange={(e) => handleOrderFilterChange('source', e.target.value)}
+                style={{ padding: '8px 12px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--surface)', color: 'var(--text)' }}
+              >
+                <option value="">Усі</option>
+                <option value="b2c">B2C (роздріб)</option>
+                <option value="b2b">B2B (гурт/дропшип)</option>
+              </select>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label className="field__label">Статус</label>
+              <select
+                value={orderFilters.status}
+                onChange={(e) => handleOrderFilterChange('status', e.target.value)}
+                style={{ padding: '8px 12px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--surface)', color: 'var(--text)' }}
+              >
+                <option value="">Усі</option>
+                {Object.entries(ORDER_STATUS_LABELS).map(([key, label]) => (
+                  <option key={key} value={key}>{label}</option>
+                ))}
+              </select>
+            </div>
+            <div style={{ flex: 1, minWidth: 200 }}>
+              <label className="field__label">Пошук (ID, ім'я, телефон)</label>
+              <Input
+                placeholder="Пошук..."
+                value={orderFilters.search}
+                onChange={(e) => handleOrderFilterChange('search', e.target.value)}
+              />
+            </div>
+            <Button variant="secondary" onClick={() => setOrderFilters({ source: '', status: '', search: '', page: 1 })}>Скинути</Button>
+          </div>
+
+          <div className="products-table">
+            <div className="products-table__head" style={{ gridTemplateColumns: '1.5fr 1fr 1fr 1fr 1fr 1fr 1fr auto' }}>
+              <span>Замовлення / Покупець</span>
+              <span>Тип</span>
+              <span>Статус</span>
+              <span>Сума</span>
+              <span>Дата</span>
+              <span>Магазин / Постачальник</span>
+              <span>Джерело</span>
+              <span>Дії</span>
+            </div>
+            {ordersLoading ? (
+              <div className="products-table__row" style={{ gridTemplateColumns: '1.5fr 1fr 1fr 1fr 1fr 1fr 1fr auto', justifyContent: 'center', padding: '40px' }}>
+                <Spinner />
+              </div>
+            ) : orders.length === 0 ? (
+              <div className="products-table__row" style={{ gridTemplateColumns: '1.5fr 1fr 1fr 1fr 1fr 1fr 1fr auto', justifyContent: 'center', padding: '40px', color: 'var(--text-muted)' }}>
+                Замовлень не знайдено
+              </div>
+            ) : (
+              orders.map((o) => (
+                <div key={o.id} className="products-table__row" style={{ gridTemplateColumns: '1.5fr 1fr 1fr 1fr 1fr 1fr 1fr auto' }}>
+                  <div>
+                    <strong style={{ fontSize: 13 }}>{o.id.slice(0, 8)}</strong>
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                      {o.customerName} - {o.customerPhone}
+                    </div>
+                  </div>
+                  <span className={o.source === 'b2c' ? 'order-source--b2c' : 'order-source--b2b'}>
+                    {ORDER_SOURCE_LABELS[o.source] || o.source}
+                  </span>
+                  <Badge color={
+                    o.status === 'delivered' ? 'var(--success)' :
+                    o.status === 'cancelled' ? 'var(--danger)' :
+                    o.status === 'shipped' ? 'var(--info)' :
+                    'var(--warning)'
+                  }>
+                    {ORDER_STATUS_LABELS[o.status] || o.status}
+                  </Badge>
+                  <span>{formatPrice(o.totalRetail)}</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    {new Date(o.createdAt).toLocaleDateString('uk-UA')}
+                  </span>
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    {o.store ? o.store.name : o.supplier ? o.supplier.name : '-'}
+                  </span>
+                  <span className={o.isDropship ? 'order-source--dropship' : ''} style={{ fontSize: 12 }}>
+                    {o.isDropship ? 'Дропшип' : o.source === 'b2c' ? 'Вітрина/Каталог' : 'B2B закупівля'}
+                  </span>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <Button size="sm" variant="secondary" onClick={() => toast.info('Деталі: ' + o.id)}>Деталі</Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {ordersMeta.totalPages > 1 && (
+            <div className="dashboard__pagination" style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 20 }}>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={ordersMeta.page <= 1}
+                onClick={() => handleOrderPageChange(ordersMeta.page - 1)}
+              >
+                Назад
+              </Button>
+              <span style={{ display: 'flex', alignItems: 'center', color: 'var(--text-secondary)' }}>
+                Сторінка {ordersMeta.page} з {ordersMeta.totalPages} (всього {ordersMeta.total})
+              </span>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={ordersMeta.page >= ordersMeta.totalPages}
+                onClick={() => handleOrderPageChange(ordersMeta.page + 1)}
+              >
+                Далі
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
     </div>
   );
 }
