@@ -25,7 +25,6 @@ export function RegisterPage() {
     password: '',
     role: initialRole,
     phone: '',
-    shopUrl: '',
     salesChannel: '',
     experience: '',
   });
@@ -100,14 +99,6 @@ export function RegisterPage() {
                 <option value="Website">Власний інтернет-магазин</option>
                 <option value="OLX / Shafa">OLX / Shafa / Kloomba</option>
               </Select>
-
-              <Input
-                label="Посилання на ваш магазин або торгову сторінку"
-                placeholder="https://instagram.com/your_shop або посилання на фід"
-                value={form.shopUrl}
-                onChange={(e) => setForm((f) => ({ ...f, shopUrl: e.target.value }))}
-                required
-              />
 
               <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 <label style={{ fontSize: '14px', fontWeight: '500', color: 'var(--text-primary)' }}>

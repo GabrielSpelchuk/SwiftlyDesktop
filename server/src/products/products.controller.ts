@@ -41,7 +41,12 @@ export class ProductsController {
     @Query() query: GetProductQueryDto,
     @CurrentUser() user?: AuthUser,
   ) {
-    const viewer = await this.productsService.viewerFor(user);
+    // Адмін може перемикатися між магазинами: якщо передано storeId —
+    // показуємо каталог саме цього магазину, інакше — усі товари.
+    const viewer = await this.productsService.viewerFor(user, {
+      storeId: user?.role === Role.admin ? query.storeId : undefined,
+    });
+
     return this.productsService.findAll(query, viewer);
   }
 
@@ -72,9 +77,14 @@ export class ProductsController {
   @Get(':id')
   async findOne(
     @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: GetProductQueryDto,
     @CurrentUser() user?: AuthUser,
   ) {
-    const viewer = await this.productsService.viewerFor(user);
+    // Адмін переглядає товар у контексті вибраного магазину — щоб ціна
+    // збігалася з тією, яку він бачив у каталозі цього магазину.
+    const viewer = await this.productsService.viewerFor(user, {
+      storeId: user?.role === Role.admin ? query.storeId : undefined,
+    });
     return this.productsService.findById(id, viewer);
   }
 

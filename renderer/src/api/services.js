@@ -29,7 +29,7 @@ const cleanParams = (params = {}) =>
 
 export const productApi = {
   getAll: (params) => api.get('/products', { params: cleanParams(params) }),
-  getOne: (id) => api.get(`/products/${id}`),
+  getOne: (id, storeId) => api.get(`/products/${id}`, { params: cleanParams({ storeId }) }),
   getMine: () => api.get('/products/my/list'),
   create: (data) => api.post('/products', data),
   update: (id, data) => api.put(`/products/${id}`, data),

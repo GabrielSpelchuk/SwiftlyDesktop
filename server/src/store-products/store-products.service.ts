@@ -214,6 +214,23 @@ export class StoreProductsService {
     return allProducts.filter((p) => !assignedIdSet.has(p.id));
   }
 
+  /**
+   * Фіксована роздрібна ціна товару в магазині.
+   * null — ціна не задана, її треба рахувати від націнки магазину.
+   */
+  async getRetailPriceForStore(
+    storeId: string,
+    productId: string,
+  ): Promise<number | null> {
+    const link = await this.storeProductRepo.findOne({
+      where: { storeId, productId, isActive: true },
+    });
+
+    return link?.retailPrice !== null && link?.retailPrice !== undefined
+      ? Number(link.retailPrice)
+      : null;
+  }
+
   /** Перевірити наявність товару для замовлення (віртуальний stock + перевірка постачальника). */
   async checkAvailability(
     storeId: string,

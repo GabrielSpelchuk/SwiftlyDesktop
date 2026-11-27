@@ -54,6 +54,11 @@ export class GetProductQueryDto {
   @IsString()
   search?: string;
 
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsUUID('4', { message: 'storeId must be a UUID' })
+  storeId?: string;
+
   @Transform(toNumberOrUndefined)
   @IsOptional()
   @IsInt()

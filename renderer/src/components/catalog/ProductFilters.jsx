@@ -13,7 +13,8 @@ export function ProductFilters({ filters, onChange }) {
 
   const handleChange = (key, value) => onChange({ ...filters, [key]: value, page: 1 });
 
-  const clearFilters = () => onChange({ search: '', categoryId: '', minPrice: '', maxPrice: '', page: 1 });
+  // storeId не є "фільтром" — це вибір магазину адміном, тому зберігаємо його.
+  const clearFilters = () => onChange({ search: '', categoryId: '', minPrice: '', maxPrice: '', storeId: filters.storeId || '', page: 1 });
 
   return (
     <aside className="filters">

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { productApi } from '../../api/services';
 import { useCart } from '../../hooks/useCart';
 import { useAuth } from '../../hooks/useAuth';
@@ -12,6 +12,8 @@ import './ProductPage.css';
 export function ProductPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const storeId = searchParams.get('storeId') || undefined;
   const [product, setProduct] = useState(null);
   const [qty, setQty] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -20,10 +22,12 @@ export function ProductPage() {
   const { isSupplier, isAdmin, isApprovedDropshipper, isPendingDropshipper, isLoggedIn, user } = useAuth();
 
   useEffect(() => {
-    productApi.getOne(id)
+    setLoading(true);
+    productApi.getOne(id, storeId)
       .then(({ data }) => setProduct(data))
+      .catch(() => setProduct(null))
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, storeId]);
 
   if (loading) return <Spinner />;
   if (!product) return (

@@ -69,7 +69,8 @@ export class StoresService {
    *   покупець     → лише свій магазин (без fallback на «перший»);
    *   дропшипер    → власний магазин;
    *   гість        → магазин за замовчуванням;
-   *   постачальник → магазин за замовчуванням (лише для прев'ю ціни).
+   *   адмін        → всі товари (без фільтру магазину);
+   *   постачальник → всі товари (без фільтру магазину).
    */
   async resolveForUser(user?: StoreViewer): Promise<Store | null> {
     if (!user?.id) {
@@ -95,6 +96,12 @@ export class StoresService {
       const store = await this.getById(row.storeId);
 
       return store?.isActive ? store : null;
+    }
+
+    // Адмін бачить усі магазини і перемикається між ними вручну;
+    // постачальник зберігає прев'ю через магазин за замовчуванням.
+    if (user.role === Roles.admin) {
+      return null;
     }
 
     return this.getDefault();

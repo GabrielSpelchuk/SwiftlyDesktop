@@ -6,7 +6,7 @@ import { formatPrice } from '../../utils/format';
 import { toast } from 'react-toastify';
 import './ProductCard.css';
 
-export function ProductCard({ product }) {
+export function ProductCard({ product, storeId }) {
   const { isSupplier, isAdmin, isApprovedDropshipper, isPendingDropshipper } = useAuth();
   const { addItem } = useCart();
 
@@ -42,7 +42,10 @@ export function ProductCard({ product }) {
   };
 
   return (
-    <Link to={`/catalog/${product.id}`} className="product-card">
+    <Link
+      to={`/catalog/${product.id}${storeId ? `?storeId=${storeId}` : ''}`}
+      className="product-card"
+    >
       <div className="product-card__image">
         {product.images?.[0]
           ? <img src={product.images[0]} alt={product.name} />

@@ -44,6 +44,7 @@ export interface ProductViewer {
   canSeeRetail: boolean;
   markupPercent: number;
   markupRules: MarkupRule[] | null;
+  role?: Roles;
 }
 
 export type ProductView = Product & { retailPrice?: number };
@@ -59,7 +60,10 @@ export class ProductsService {
     private readonly storeProductsService: StoreProductsService,
   ) {}
 
-  async viewerFor(user?: AuthUser): Promise<ProductViewer & { storeId?: string }> {
+  async viewerFor(
+    user?: AuthUser,
+    options?: { storeId?: string },
+  ): Promise<ProductViewer & { storeId?: string }> {
     const role = user?.role;
     // Pending dropshipper sees only retail prices, like regular customer.
     const isPendingDropshipper =
@@ -74,7 +78,12 @@ export class ProductsService {
     // Guest, customer, dropshipper, admin - all see retail.
     const canSeeRetail = role !== Roles.supplier;
 
-    const store = await this.storesService.resolveForUser(user);
+    // Адмін може переглядати каталог конкретного магазину: у цьому разі
+    // беремо націнку та правила саме цього магазину, а не дефолтні.
+    const store =
+      options?.storeId && role === Roles.admin
+        ? await this.storesService.getById(options.storeId)
+        : await this.storesService.resolveForUser(user);
     const markupPercent = normalizeMarkup(
       store?.markupPercent ?? DEFAULT_MARKUP_PERCENT,
     );
@@ -87,6 +96,7 @@ export class ProductsService {
       markupPercent,
       markupRules: store?.markupRules ?? null,
       storeId: store?.id,
+      role: role as Roles | undefined,
     };
   }
 
@@ -137,16 +147,18 @@ export class ProductsService {
   }
 
   async findAll(query: GetProductQueryDto, viewer: ProductViewer & { storeId?: string }) {
-    const { categoryId, minPrice, maxPrice, search, limit, page } = query;
+    const { categoryId, minPrice, maxPrice, search, limit, page, storeId } = query;
 
     const where: FindOptionsWhere<Product> = { isActive: true };
 
     // If dropshipper with store - show only assigned supplier products
+    // Admin can optionally filter by storeId
+    const effectiveStoreId = viewer.storeId || (viewer.canSeeWholesale && viewer.role === Roles.admin ? storeId : undefined);
     let assignedLinks: import('../store-products/entities/store-product.entity').StoreProduct[] = [];
     let assignedIds: string[] = [];
 
-    if (viewer.storeId) {
-      assignedLinks = await this.storeProductsService.findAssignedForStore(viewer.storeId);
+    if (effectiveStoreId) {
+      assignedLinks = await this.storeProductsService.findAssignedForStore(effectiveStoreId);
       assignedIds = assignedLinks.map((l) => l.productId);
 
       if (assignedIds.length === 0) {
@@ -226,21 +238,35 @@ export class ProductsService {
           );
         },
       );
+
+      const filteredTotal = products.length;
+      const start = (page - 1) * limit;
+
+      return {
+        products: products.slice(start, start + limit),
+        total: filteredTotal,
+        page,
+        limit,
+        totalPages: Math.ceil(filteredTotal / limit),
+      };
     }
 
-    const filteredTotal = products.length;
-    const start = (page - 1) * limit;
-
+    // Без фільтрації в пам'яті БД уже застосувала take/skip, а total
+    // повертає кількість УСІХ збігів. Раніше тут брали products.length,
+    // тому total ніколи не перевищував limit і пагінація не працювала.
     return {
-      products: products.slice(start, start + limit),
-      total: filteredTotal,
+      products,
+      total,
       page,
       limit,
-      totalPages: Math.ceil(filteredTotal / limit),
+      totalPages: Math.ceil(total / limit),
     };
   }
 
-  async findById(id: string, viewer: ProductViewer): Promise<ProductView> {
+  async findById(
+    id: string,
+    viewer: ProductViewer & { storeId?: string },
+  ): Promise<ProductView> {
     const product = await this.productsRepository.findOne({
       where: { id, isActive: true },
       relations: { category: true, supplier: true },
@@ -250,7 +276,21 @@ export class ProductsService {
       throw new NotFoundException(`Product with ID ${id} not found`);
     }
 
-    return this.toView(product, viewer);
+    // У картці каталогу фіксована ціна магазину має приоритет над
+    // націнкою. На сторінці товару рахували лише націнку, тому ціна
+    // відрізнялася від тієї, яку бачив покупець у каталозі.
+    let fixedRetailPrice: number | undefined;
+    if (viewer.storeId) {
+      const storePrice = await this.storeProductsService.getRetailPriceForStore(
+        viewer.storeId,
+        product.id,
+      );
+      if (storePrice !== null) {
+        fixedRetailPrice = storePrice;
+      }
+    }
+
+    return this.toView(product, viewer, fixedRetailPrice);
   }
 
   async findBySupplier(

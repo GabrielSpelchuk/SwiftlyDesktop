@@ -1029,7 +1029,9 @@ async function runSmokeTest(healthUrl, appUrl) {
     const cartAdd = await script(`
       (async () => {
         const token = localStorage.getItem('accessToken');
-        const catalog = await fetch('/api/products?limit=1').then((response) => response.json());
+        const catalog = await fetch('/api/products?limit=1', {
+          headers: { authorization: 'Bearer ' + token },
+        }).then((response) => response.json());
         const product = catalog.products?.[0];
 
         if (!product) return { ok: false, reason: 'no products' };
