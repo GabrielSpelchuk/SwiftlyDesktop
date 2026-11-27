@@ -181,19 +181,19 @@ export function ProductPage() {
 
           {isApprovedDropshipper && (
             <div className="product-page__dropship-note">
-              💡 Ви оплачуєте гуртову ціну — різниця між роздрібом і гуртом є вашим прибутком
+               Ви оплачуєте гуртову ціну — різниця між роздрібом і гуртом є вашим прибутком
             </div>
           )}
 
           {isPendingDropshipper && (
             <div className="product-page__dropship-note" style={{ borderColor: 'var(--warning)' }}>
-              ⏳ Ваш акаунт дропшипера очікує підтвердження адміністратором. Гуртові ціни та замовлення будуть доступні після схвалення.
+               Ваш акаунт дропшипера очікує підтвердження адміністратором. Гуртові ціни та замовлення будуть доступні після схвалення.
             </div>
           )}
 
           {isOwner && (
             <div className="product-page__owner-note">
-              ✏️ Це ваш товар —{' '}
+               Це ваш товар —{' '}
               <span
                 style={{ color: 'var(--accent)', cursor: 'pointer' }}
                 onClick={() => navigate(`/dashboard/supplier/products/${product.id}/edit`)}

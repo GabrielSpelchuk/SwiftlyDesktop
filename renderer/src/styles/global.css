@@ -2,32 +2,33 @@
 
 /* ── Design Tokens ── */
 :root {
-  --black:       #0A0A0A;
-  --surface-1:   #111111;
-  --surface-2:   #1A1A1A;
-  --surface-3:   #242424;
-  --border:      #2E2E2E;
-  --border-bright: #404040;
+  /* Warm, restrained dark palette — avoids the neon/terminal look */
+  --black:       #0d0e11;
+  --surface-1:   #15171b;
+  --surface-2:   #1d1f24;
+  --surface-3:   #272a30;
+  --border:      #33363d;
+  --border-bright: #4a4e57;
 
-  --text-primary:   #F0EDE8;
-  --text-secondary: #8A8580;
-  --text-muted:     #555050;
+  --text-primary:   #e8e5df;
+  --text-secondary: #9a958d;
+  --text-muted:     #6b6760;
 
-  --accent:       #F5A623;
-  --accent-dim:   #C07800;
-  --accent-glow:  rgba(245,166,35,0.15);
-  --danger:       #E0503A;
-  --success:      #4CAF7D;
-  --info:         #5B9CF6;
+  --accent:       #c9a227;
+  --accent-dim:   #9a7b1c;
+  --accent-glow:  rgba(201,162,39,0.12);
+  --danger:       #b94a3a;
+  --success:      #4f8f62;
+  --info:         #6b8cae;
 
   --font-display: 'Manrope', 'Segoe UI', system-ui, sans-serif;
-  --font-body:    'Inter', 'Segoe UI', system-ui, sans-serif;
+  --font-body:    'Manrope', 'Segoe UI', system-ui, sans-serif;
 
-  --radius:    0px;
-  --radius-sm: 2px;
+  --radius:    8px;
+  --radius-sm: 4px;
 
-  --shadow-hard: 4px 4px 0 rgba(0,0,0,0.6);
-  --shadow-accent: 4px 4px 0 var(--accent-dim);
+  --shadow-hard: 2px 2px 0 rgba(0,0,0,0.5);
+  --shadow-accent: 2px 2px 0 var(--accent-dim);
 
   --transition: 150ms cubic-bezier(0.4,0,0.2,1);
   --transition-slow: 300ms cubic-bezier(0.4,0,0.2,1);
@@ -59,9 +60,9 @@ body {
 /* ── Typography ── */
 h1,h2,h3,h4,h5,h6 {
   font-family: var(--font-display);
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
   color: var(--text-primary);
 }
 
@@ -118,8 +119,10 @@ img { max-width: 100%; display: block; }
   background: var(--surface-2) !important;
   color: var(--text-primary) !important;
   border: 1px solid var(--border) !important;
-  border-radius: 0 !important;
+  border-radius: var(--radius) !important;
   font-family: var(--font-body) !important;
 }
-.Toastify__progress-bar--success { background: var(--success) !important; }
-.Toastify__progress-bar--error   { background: var(--danger)  !important; }
+
+.Toastify__toast--success { border-left: 3px solid var(--success) !important; }
+.Toastify__toast--error   { border-left: 3px solid var(--danger) !important; }
+.Toastify__toast--info    { border-left: 3px solid var(--info) !important; }

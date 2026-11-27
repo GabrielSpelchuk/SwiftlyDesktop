@@ -5,7 +5,7 @@
   color: var(--accent); margin-bottom: 8px;
 }
 .dashboard__title { font-size: 28px; }
-.dashboard__stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); margin-bottom: 32px; }
+.dashboard__stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 32px; }
 .dashboard__tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 24px; }
 .dashboard__tab {
   padding: 10px 20px; background: none; border: none;

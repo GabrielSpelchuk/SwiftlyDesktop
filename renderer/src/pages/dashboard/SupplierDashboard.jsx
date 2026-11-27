@@ -63,10 +63,10 @@ export function SupplierDashboard() {
       </div>
 
       <div className="dashboard__stats">
-        <StatCard label="Всього замовлень" value={stats?.totalOrders || 0} icon="📦" />
-        <StatCard label="Виручка" value={stats?.revenue ? formatPrice(stats.revenue) : '₴ 0'} accent icon="💰" />
-        <StatCard label="Активних товарів" value={products.filter(p => p.isActive).length} icon="🏷" />
-        <StatCard label="Товарів всього" value={products.length} icon="📋" />
+        <StatCard label="Всього замовлень" value={stats?.totalOrders || 0} icon="" />
+        <StatCard label="Виручка" value={stats?.revenue ? formatPrice(stats.revenue) : '₴ 0'} accent icon="" />
+        <StatCard label="Активних товарів" value={products.filter(p => p.isActive).length} icon="" />
+        <StatCard label="Товарів всього" value={products.length} icon="" />
       </div>
 
       <div className="dashboard__tabs">
@@ -112,7 +112,7 @@ export function SupplierDashboard() {
                       onError={(e) => { e.target.style.display = 'none'; }}
                     />
                   ) : (
-                    <span style={{ fontSize: 20, opacity: 0.3 }}>📷</span>
+                    <span style={{ fontSize: 20, opacity: 0.3 }}></span>
                   )}
                   <span className="products-table__name" title={p.name}>{p.name}</span>
                   <span className="products-table__cell" style={{ color: 'var(--text-secondary)', fontFamily: 'var(--font-mono, monospace)', fontSize: 12 }}>

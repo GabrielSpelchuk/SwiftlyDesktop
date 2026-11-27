@@ -28,7 +28,7 @@ export function OrderCard({ order }) {
       </div>
 
       <div className="order-card__customer">
-        <span>📦 {order.customerName}</span>
+        <span> {order.customerName}</span>
         <span className="order-card__address">{order.customerAddress}</span>
       </div>
 

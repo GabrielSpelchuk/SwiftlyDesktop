@@ -1,13 +1,16 @@
 .stat-card {
   background: var(--surface-1);
   border: 1px solid var(--border);
-  padding: 24px 20px;
+  border-radius: var(--radius);
+  padding: 20px 20px;
   position: relative;
   overflow: hidden;
+  transition: border-color var(--transition), transform var(--transition);
 }
+.stat-card:hover { border-color: var(--border-bright); }
 .stat-card::before {
   content: '';
-  position: absolute; bottom: 0; left: 0; right: 0;
+  position: absolute; top: 0; left: 0; right: 0;
   height: 2px; background: var(--border);
 }
 .stat-card--accent::before { background: var(--accent); }

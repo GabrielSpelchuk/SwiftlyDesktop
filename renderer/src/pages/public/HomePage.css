@@ -2,8 +2,8 @@
   min-height: 90vh;
   display: flex; align-items: center;
   background:
-    radial-gradient(ellipse 60% 50% at 80% 50%, rgba(245,166,35,0.06) 0%, transparent 70%),
-    radial-gradient(ellipse 40% 60% at 20% 80%, rgba(91,156,246,0.04) 0%, transparent 60%);
+    radial-gradient(ellipse 60% 50% at 80% 50%, rgba(201,162,39,0.05) 0%, transparent 70%),
+    radial-gradient(ellipse 40% 60% at 20% 80%, rgba(107,140,174,0.04) 0%, transparent 60%);
   border-bottom: 1px solid var(--border);
 }
 .home__hero .container {
@@ -42,10 +42,10 @@
   background: var(--accent); color: var(--black);
   padding: 14px 32px; text-decoration: none;
   font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase;
-  box-shadow: 4px 4px 0 var(--accent-dim);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.3);
   transition: transform var(--transition), box-shadow var(--transition);
 }
-.home__cta-primary:hover { transform: translate(-2px,-2px); box-shadow: 6px 6px 0 var(--accent-dim); }
+.home__cta-primary:hover { filter: brightness(1.05); box-shadow: 0 4px 10px rgba(0,0,0,0.35); }
 .home__cta-secondary {
   color: var(--text-secondary); text-decoration: none;
   font-size: 14px; font-weight: 500;

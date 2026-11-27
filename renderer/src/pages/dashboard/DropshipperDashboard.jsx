@@ -86,15 +86,15 @@ export function DropshipperDashboard() {
         </div>
         <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
           <Link to="/catalog"><Button variant="primary">+ Нове замовлення</Button></Link>
-          <Link to="/dashboard/dropshipper/store/products"><Button variant="secondary">📦 Товари магазину</Button></Link>
+          <Link to="/dashboard/dropshipper/store/products"><Button variant="secondary"> Товари магазину</Button></Link>
         </div>
       </div>
 
       <div className="dashboard__stats">
-        <StatCard label="Всього замовлень" value={stats?.totalOrders || 0} icon="📦" />
-        <StatCard label="Загальний прибуток" value={stats?.totalProfit ? formatPrice(stats.totalProfit) : '₴ 0'} accent icon="💰" />
-        <StatCard label="Поточний баланс" value={stats?.balance ? formatPrice(stats.balance) : '₴ 0'} icon="💳" />
-        <StatCard label="Успішних" value={stats?.ordersByStatus?.find(s => s.status === 'delivered')?.count || 0} icon="✅" />
+        <StatCard label="Всього замовлень" value={stats?.totalOrders || 0} icon="" />
+        <StatCard label="Загальний прибуток" value={stats?.totalProfit ? formatPrice(stats.totalProfit) : '₴ 0'} accent icon="" />
+        <StatCard label="Поточний баланс" value={stats?.balance ? formatPrice(stats.balance) : '₴ 0'} icon="" />
+        <StatCard label="Успішних" value={stats?.ordersByStatus?.find(s => s.status === 'delivered')?.count || 0} icon="" />
       </div>
 
       <div className="dashboard__section">

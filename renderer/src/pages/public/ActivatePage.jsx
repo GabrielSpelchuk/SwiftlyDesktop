@@ -40,7 +40,7 @@ export function ActivatePage() {
 
         {status === 'success' && (
           <div className="activate-state">
-            <div className="activate-icon">✓</div>
+            <div className="activate-icon"></div>
             <h2>Акаунт активовано!</h2>
             <p>Тепер ви можете увійти в систему.</p>
             <Link to="/login" className="activate-btn">Увійти →</Link>
@@ -49,7 +49,7 @@ export function ActivatePage() {
 
         {status === 'already' && (
           <div className="activate-state">
-            <div className="activate-icon">✓</div>
+            <div className="activate-icon"></div>
             <h2>Акаунт вже активовано</h2>
             <p>Ви можете увійти в систему.</p>
             <Link to="/login" className="activate-btn">Увійти →</Link>
@@ -58,7 +58,7 @@ export function ActivatePage() {
 
         {status === 'error' && (
           <div className="activate-state">
-            <div className="activate-icon activate-icon--error">✕</div>
+            <div className="activate-icon activate-icon--error"></div>
             <h2>Невірне посилання</h2>
             <p>Токен активації недійсний. Зверніться до дропшипера.</p>
           </div>

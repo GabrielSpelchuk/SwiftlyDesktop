@@ -106,7 +106,7 @@ export function CartPage() {
       <div className="cart-page container">
         <h1 className="cart-page__title">Кошик</h1>
         <div className="cart-page__empty">
-          <div className="cart-page__empty-icon">◻</div>
+          <div className="cart-page__empty-icon"></div>
           <p>Кошик порожній</p>
           <Link to="/catalog"><Button>До каталогу</Button></Link>
         </div>
@@ -142,7 +142,7 @@ export function CartPage() {
               <div className="cart-item__subtotal">
                 {formatPrice((item.product?.retailPrice || 0) * item.quantity)}
               </div>
-              <button className="cart-item__remove" onClick={() => removeItem(item.id)}>✕</button>
+              <button className="cart-item__remove" onClick={() => removeItem(item.id)}></button>
             </div>
           ))}
         </div>

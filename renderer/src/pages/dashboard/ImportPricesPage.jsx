@@ -166,7 +166,7 @@ export function ImportPricesPage() {
               onChange={handleFile}
               hidden
             />
-            <div className="import-drop__icon">📄</div>
+            <div className="import-drop__icon"></div>
             <div>
               <strong>{fileName || 'Оберіть CSV-файл'}</strong>
               <p>
@@ -227,7 +227,7 @@ export function ImportPricesPage() {
 
           {!preview ? (
             <div className="import-empty">
-              <div className="import-empty__icon">📊</div>
+              <div className="import-empty__icon"></div>
               <strong>Ще немає перевіреного файлу</strong>
               <p>Оберіть CSV або вставте текст і натисніть «Перевірити файл».</p>
             </div>

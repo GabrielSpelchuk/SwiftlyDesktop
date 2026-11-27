@@ -59,24 +59,27 @@
   cursor: pointer; position: relative;
 }
 .navbar__avatar {
-  width: 30px; height: 30px;
+  width: 32px; height: 32px;
   background: var(--accent);
   color: var(--black);
-  font-size: 12px; font-weight: 800;
+  font-size: 12px; font-weight: 700;
   display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
 }
 .navbar__username {
   font-size: 13px; font-weight: 500;
   color: var(--text-primary);
 }
 .navbar__dropdown {
-  position: absolute; top: calc(100% + 12px); right: 0;
+  position: absolute; top: calc(100% + 8px); right: 0;
   background: var(--surface-2);
-  border: 1px solid var(--border-bright);
-  min-width: 180px;
-  box-shadow: 6px 6px 0 rgba(0,0,0,0.4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-width: 200px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
   z-index: 200;
   animation: fadeUp 0.15s ease;
+  overflow: hidden;
 }
 .navbar__dropdown-item {
   display: block; width: 100%;
@@ -99,12 +102,12 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   text-decoration: none;
-  transition: transform var(--transition), box-shadow var(--transition);
-  box-shadow: 2px 2px 0 var(--accent-dim);
+  transition: filter var(--transition), box-shadow var(--transition);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.25);
 }
 .navbar__link--primary:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: 3px 3px 0 var(--accent-dim);
+  filter: brightness(1.05);
+  box-shadow: 0 4px 10px rgba(0,0,0,0.3);
 }
 .navbar__link--secondary {
   background: transparent;
@@ -128,10 +131,10 @@
   font-size: 11px; font-weight: 700;
   letter-spacing: 0.06em; text-transform: uppercase;
   text-decoration: none;
-  transition: transform var(--transition), box-shadow var(--transition);
-  box-shadow: 2px 2px 0 var(--accent-dim);
+  transition: filter var(--transition), box-shadow var(--transition);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.25);
 }
 .navbar__btn:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: 3px 3px 0 var(--accent-dim);
+  filter: brightness(1.05);
+  box-shadow: 0 4px 10px rgba(0,0,0,0.3);
 }

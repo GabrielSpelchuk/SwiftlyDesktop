@@ -243,23 +243,23 @@ export function StoreSettingsPage() {
         <StatCard
           label="Замовлень магазину"
           value={store.stats?.ordersCount || 0}
-          icon="📦"
+          icon=""
         />
         <StatCard
           label="Прибуток магазину"
           value={formatPrice(store.stats?.profit || 0)}
           accent
-          icon="💰"
+          icon=""
         />
         <StatCard
           label="Товарів у каталозі"
           value={store.stats?.catalogSize || 0}
-          icon="🏷"
+          icon=""
         />
         <StatCard
           label="Базова націнка"
           value={`${store.markupPercent}%`}
-          icon="％"
+          icon="%"
         />
       </div>
 
@@ -381,7 +381,7 @@ export function StoreSettingsPage() {
                       aria-label="Видалити правило"
                       title="Видалити правило"
                     >
-                      ✕
+                      
                     </button>
                   </div>
                 ))}
@@ -518,7 +518,7 @@ export function StoreSettingsPage() {
           </div>
         ) : (
           <div className="storefront-off">
-            <div className="storefront-off__icon">📶</div>
+            <div className="storefront-off__icon"></div>
             <div>
               <strong>Вітрина зараз закрита</strong>
               <p className="store-page__hint" style={{ marginTop: 4 }}>

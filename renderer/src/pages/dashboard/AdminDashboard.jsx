@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { analyticsApi, adminApi, categoryApi, productApi, storeApi } from '../../api/services';
 import { StatCard } from '../../components/dashboard/StatCard';
 import { Spinner } from '../../components/common/Spinner';
@@ -281,10 +281,10 @@ export function AdminDashboard() {
       </div>
 
       <div className="dashboard__stats">
-        <StatCard label="Всього користувачів" value={stats?.totalUsers || 0} icon="👥" />
-        <StatCard label="Всього замовлень" value={stats?.totalOrders || 0} icon="📦" accent />
-        <StatCard label="Загальна виручка" value={stats?.revenue ? formatPrice(stats.revenue) : '₴ 0'} icon="💰" />
-        <StatCard label="Категорій" value={categories.length} icon="🏷" />
+        <StatCard label="Всього користувачів" value={stats?.totalUsers || 0} icon="" />
+        <StatCard label="Всього замовлень" value={stats?.totalOrders || 0} icon="" accent />
+        <StatCard label="Загальна виручка" value={stats?.revenue ? formatPrice(stats.revenue) : '₴ 0'} icon="" />
+        <StatCard label="Категорій" value={categories.length} icon="" />
       </div>
 
       <div className="dashboard__tabs">
@@ -346,7 +346,7 @@ export function AdminDashboard() {
                       <Button size="sm" variant="secondary" onClick={() => handleBlock(u.id, u.isBlocked)}>
                         {u.isBlocked ? 'Розбл.' : 'Блок.'}
                       </Button>
-                      <Button size="sm" variant="danger" onClick={() => handleDeleteUser(u.id)}>✕</Button>
+                      <Button size="sm" variant="danger" onClick={() => handleDeleteUser(u.id)}></Button>
                     </>
                   )}
                 </div>

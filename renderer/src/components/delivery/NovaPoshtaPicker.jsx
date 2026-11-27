@@ -280,7 +280,7 @@ export function NovaPoshtaPicker({ onChange }) {
               onClick={resetCity}
               aria-label="Змінити місто"
             >
-              ✕
+              
             </button>
           )}
         </div>

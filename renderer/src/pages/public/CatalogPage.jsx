@@ -126,7 +126,7 @@ export function CatalogPage() {
             <Spinner />
           ) : products.length === 0 ? (
             <div className="catalog-page__empty">
-              <div className="catalog-page__empty-icon">◻</div>
+              <div className="catalog-page__empty-icon"></div>
               <p>Товарів не знайдено</p>
             </div>
           ) : (
